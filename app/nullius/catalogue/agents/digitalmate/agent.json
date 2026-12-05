@@ -16,6 +16,9 @@
     }
   },
   "default": "0.1.13",
+  "hive": {
+    "protocol": "legacy"
+  },
   "versions": {
     "0.1.13": {
       "upstream": {

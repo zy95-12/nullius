@@ -15,7 +15,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 import uuid
 
-from hive_gateway import submit_task
+import catalogue
 from run import stop, require_container
 
 
@@ -115,9 +115,14 @@ def product(install: Path, revision: str, project: Path, port: int = 18092, *, p
                 signal.signal(signum, handler)
 
 
+def definition() -> dict:
+    return json.loads(Path(__file__).with_name("agent.json").read_text())
+
+
 def run(install: Path, prompt: str, revision: str) -> str:
     with product(install, revision, Path.cwd()) as token:
-        return submit_task(prompt, Path.cwd(), token, timeout=1800)
+        return catalogue.submit(definition(), prompt, token,
+                                source=install / "src", timeout=1800)
 
 
 def session(install: Path, revision: str, port: int, *, patch=None, mcp_config=None) -> None:
@@ -130,8 +135,8 @@ def session(install: Path, revision: str, port: int, *, patch=None, mcp_config=N
             prompt = request.get("prompt")
             if not isinstance(prompt, str):
                 raise ValueError("Session prompt must be text")
-            answer = submit_task(prompt, Path.cwd(), token, timeout=1800,
-                                 url=f"ws://127.0.0.1:{port}/digitalmate/ws")
+            answer = catalogue.submit(definition(), prompt, token,
+                                      source=install / "src", port=port, timeout=1800)
             print(json.dumps({"answer": answer}), flush=True)
 
 
