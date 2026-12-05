@@ -42,7 +42,8 @@ def require_container() -> None:
 
 
 @contextmanager
-def product(install: Path, *, port: int = 18092, project: Path | None = None, mcp_config: Path | None = None):
+def product(install: Path, *, port: int = 18092, project: Path | None = None,
+            mcp_config: Path | None = None, product_client: bool = False):
     """One isolated service for this trial; yields its access token.
 
     ``project`` binds Hive's file tools to that folder and ``mcp_config`` gives Bees those MCP servers; both need
@@ -76,10 +77,11 @@ def product(install: Path, *, port: int = 18092, project: Path | None = None, mc
         env.setdefault("DIGITALMATE_SCHEDULE_SCAN_ENABLED", "0")
         # These values must not redirect this trial to a deployed service.
         for key in ("DIGITALMATE_WORKSWARM_WS", "DIGITALMATE_CONFIG_FILE", "DIGITALMATE_HIVE_CONFIG",
-                    "DIGITALMATE_HIVE_HOME_MCP_SERVERS"):
+                    "DIGITALMATE_HIVE_HOME_MCP_SERVERS", "DIGITALMATE_HIVE_SESSION_MCP"):
             env.pop(key, None)
         if mcp_config is not None:
-            env["DIGITALMATE_HIVE_HOME_MCP_SERVERS"] = str(mcp_config)
+            key = "DIGITALMATE_HIVE_SESSION_MCP" if product_client else "DIGITALMATE_HIVE_HOME_MCP_SERVERS"
+            env[key] = str(mcp_config)
         if project is not None:
             # The product's own operator command binds the folder; state must not exist yet.
             subprocess.run([sys.executable, "-m", "dm_hive_tools.workspace",
@@ -87,11 +89,12 @@ def product(install: Path, *, port: int = 18092, project: Path | None = None, mc
                            env=env, stdin=subprocess.DEVNULL, stdout=sys.stderr, stderr=sys.stderr, check=True)
         else:
             state.mkdir()
+        flags = ["--hive-results", "--hive-turns", "--hive-bees", "--hive-beebou-id", "beebou"]
+        if product_client:
+            flags.append("--hive-bee-effects")
         service = subprocess.Popen(
             [sys.executable, "-m", "server_engine.engine_cli", "serve", "--workspace", str(state),
-             "--host", "127.0.0.1", "--port", str(port),
-             # The release serves only as Hive Home: Beebou takes the turn, Bees run what it dispatches.
-             "--hive-results", "--hive-turns", "--hive-bees", "--hive-beebou-id", "beebou"],
+             "--host", "127.0.0.1", "--port", str(port), *flags],
             env=env, stdin=subprocess.DEVNULL, stdout=sys.stderr, stderr=sys.stderr,
             start_new_session=True,
         )
@@ -135,21 +138,34 @@ def run(install: Path, prompt: str) -> str:
         return submit_task(prompt, token)
 
 
-def session(install: Path, port: int, *, project: Path | None = None, mcp_config: Path | None = None) -> None:
+def session(install: Path, port: int, *, project: Path | None = None,
+            mcp_config: Path | None = None, product_client: bool = False) -> None:
     """One instance for several prompts, one JSON line each way; Hive keeps the conversation.
 
     A Bee's open question is that turn's reply, and the next prompt answers it.
     """
-    with product(install, port=port, project=project, mcp_config=mcp_config) as token:
-        print(json.dumps({"ready": True}), flush=True)
+    if product_client:
+        from server.hive_client import Conversation as ProductConversation, submit_task as product_submit
+        from server.hive_client.legacy import LegacyHive
+
+        conversation = ProductConversation()
+        dialect = LegacyHive()
+
+        def prompt_turn(prompt, token):
+            return product_submit(prompt, token, dialect=dialect, port=port, conversation=conversation)
+    else:
         conversation = Conversation()
+
+        def prompt_turn(prompt, token):
+            return submit_task(prompt, token, url=f"ws://127.0.0.1:{port}/digitalmate/ws", conversation=conversation)
+
+    with product(install, port=port, project=project, mcp_config=mcp_config, product_client=product_client) as token:
+        print(json.dumps({"ready": True}), flush=True)
         for line in sys.stdin:
             prompt = json.loads(line).get("prompt")
             if not isinstance(prompt, str):
                 raise ValueError("Session prompt must be text")
-            answer = submit_task(prompt, token, url=f"ws://127.0.0.1:{port}/digitalmate/ws",
-                                 conversation=conversation)
-            print(json.dumps({"answer": answer}), flush=True)
+            print(json.dumps({"answer": prompt_turn(prompt, token)}), flush=True)
 
 
 def main() -> int:
@@ -159,11 +175,13 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=18092)
     parser.add_argument("--project", type=Path, help="bind Hive's file tools to this folder (fixed version)")
     parser.add_argument("--mcp-config", type=Path, help="MCP servers for Bees (fixed version)")
+    parser.add_argument("--product-client", action="store_true", help="use the pinned DigitalMate Hive client for ACP")
     parser.add_argument("prompt", nargs="?")
     args = parser.parse_args()
     try:
         if args.session:
-            session(args.install.resolve(), args.port, project=args.project, mcp_config=args.mcp_config)
+            session(args.install.resolve(), args.port, project=args.project, mcp_config=args.mcp_config,
+                    product_client=args.product_client)
         else:
             if args.prompt is None:
                 parser.error("a prompt is required")

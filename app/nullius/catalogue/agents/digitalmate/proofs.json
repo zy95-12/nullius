@@ -91,6 +91,64 @@
           "backend": "container"
         }
       }
+    },
+    "hive-client-candidate": {
+      "proven": {
+        "agent.task/v1": {
+          "passed": "3/3",
+          "model": "deepseek-flash",
+          "provider": "custom",
+          "version": "hive-client-candidate",
+          "kit_version": 1,
+          "backend": "container"
+        },
+        "agent.workspace/v1": {
+          "passed": "2/2",
+          "model": "deepseek-flash",
+          "provider": "custom",
+          "version": "hive-client-candidate",
+          "kit_version": 1,
+          "backend": "container"
+        },
+        "agent.tools/v1": {
+          "passed": "2/2",
+          "model": "deepseek-flash",
+          "provider": "custom",
+          "version": "hive-client-candidate",
+          "kit_version": 1,
+          "backend": "container",
+          "skills": {
+            "decoys": {
+              "passed": "1/1",
+              "ok": true
+            },
+            "chain": {
+              "passed": "1/1",
+              "ok": true
+            },
+            "retry": {
+              "passed": "1/1",
+              "ok": true
+            }
+          }
+        },
+        "agent.conversation/v1": {
+          "passed": "2/2",
+          "model": "deepseek-flash",
+          "provider": "custom",
+          "version": "hive-client-candidate",
+          "kit_version": 1,
+          "backend": "container"
+        },
+        "agent.search/v1": {
+          "passed": "3/3",
+          "model": "deepseek-flash",
+          "provider": "custom",
+          "version": "hive-client-candidate",
+          "kit_version": 1,
+          "backend": "container"
+        }
+      }
     }
   }
 }

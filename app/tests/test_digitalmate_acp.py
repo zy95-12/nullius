@@ -191,7 +191,8 @@ class ProductSessionTests(unittest.TestCase):
                 patch.object(run, "submit_task", side_effect=["one", "two"]) as submit:
             run.session(Path("/install"), 12345, project=Path("/workspace"), mcp_config=Path("/private/servers.json"))
         self.assertEqual(calls, [("start", {"port": 12345, "project": Path("/workspace"),
-                                            "mcp_config": Path("/private/servers.json")}), ("stop", {})])
+                                            "mcp_config": Path("/private/servers.json"),
+                                            "product_client": False}), ("stop", {})])
         self.assertEqual([c.args for c in submit.call_args_list], [("first", "token"), ("second", "token")])
         self.assertEqual(submit.call_args.kwargs["url"], "ws://127.0.0.1:12345/digitalmate/ws")
         conversations = {id(c.kwargs["conversation"]) for c in submit.call_args_list}

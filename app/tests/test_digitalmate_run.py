@@ -4,7 +4,9 @@ No model, network, runtime installation or real process is needed by these tests
 """
 from __future__ import annotations
 
+from contextlib import redirect_stdout
 import importlib.util
+import io
 from pathlib import Path
 import json
 import signal
@@ -123,6 +125,29 @@ class PreparedInstallTests(unittest.TestCase):
         self.assertEqual(serve[serve.index("--port") + 1], "4321")
         self.assertEqual(launch.call_args.kwargs["env"]["DIGITALMATE_HIVE_HOME_MCP_SERVERS"], "/private/servers.json")
 
+    def test_candidate_passes_only_the_granted_mcp_config_and_enables_bee_effects(self):
+        self.prepare()
+        service = Mock(pid=43210)
+        service.poll.return_value = None
+        response = MagicMock()
+        response.__enter__.return_value.status = 200
+        inherited = dict(self.relay, DIGITALMATE_HIVE_HOME_MCP_SERVERS="/old",
+                         DIGITALMATE_HIVE_SESSION_MCP="/inherited")
+        with patch.dict(adapter.os.environ, inherited, clear=True), patch.object(adapter, "require_container"), \
+                patch.object(adapter.Path, "home", return_value=self.root), \
+                patch.object(adapter.subprocess, "Popen", return_value=service) as launch, \
+                patch.object(adapter, "urlopen", return_value=response), \
+                patch.object(adapter.signal, "signal", return_value=signal.SIG_DFL), patch.object(adapter, "stop"):
+            with adapter.product(self.install, product_client=True, mcp_config=Path("/private/grant.json")):
+                pass
+            with adapter.product(self.install, product_client=True):
+                pass
+        first, second = launch.call_args_list
+        self.assertIn("--hive-bee-effects", first.args[0])
+        self.assertNotIn("DIGITALMATE_HIVE_HOME_MCP_SERVERS", first.kwargs["env"])
+        self.assertEqual(first.kwargs["env"]["DIGITALMATE_HIVE_SESSION_MCP"], "/private/grant.json")
+        self.assertNotIn("DIGITALMATE_HIVE_SESSION_MCP", second.kwargs["env"])
+
     def test_release_runs_have_no_project_binding_or_inherited_mcp(self):
         self.prepare()
         service = Mock(pid=43210)
@@ -146,6 +171,32 @@ class PreparedInstallTests(unittest.TestCase):
         with patch.object(adapter.Path, "exists", return_value=False):
             with self.assertRaisesRegex(RuntimeError, "requires --backend container"):
                 adapter.require_container()
+
+
+class CandidateSessionTests(unittest.TestCase):
+    def test_candidate_uses_one_product_conversation_and_forwards_turns_unchanged(self):
+        from types import ModuleType
+
+        client = ModuleType("server.hive_client")
+        client.Conversation = Mock(return_value=object())
+        client.submit_task = Mock(side_effect=["Which city?", "Product's committed answer"])
+        legacy = ModuleType("server.hive_client.legacy")
+        legacy.LegacyHive = Mock(return_value=object())
+        raw = io.StringIO('{"prompt":"Question"}\n{"prompt":" Shanghai "}\n')
+        output = io.StringIO()
+        with patch.dict(sys.modules, {client.__name__: client, legacy.__name__: legacy}), \
+                patch.object(adapter, "product") as serve, patch.object(adapter, "submit_task") as old, \
+                patch.object(adapter.sys, "stdin", raw), redirect_stdout(output):
+            serve.return_value.__enter__.return_value = "token"
+            adapter.session(Path("/install"), 12345, product_client=True)
+        client.Conversation.assert_called_once()
+        old.assert_not_called()
+        options = {"dialect": legacy.LegacyHive.return_value, "port": 12345,
+                   "conversation": client.Conversation.return_value}
+        self.assertEqual(client.submit_task.call_args_list, [call("Question", "token", **options),
+                                                            call(" Shanghai ", "token", **options)])
+        self.assertEqual([json.loads(line) for line in output.getvalue().splitlines()],
+                         [{"ready": True}, {"answer": "Which city?"}, {"answer": "Product's committed answer"}])
 
 
 class ProcessCleanupTests(unittest.TestCase):

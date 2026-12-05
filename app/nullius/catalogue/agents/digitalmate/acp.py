@@ -7,6 +7,7 @@ conversation and this returns only its committed answers.
 from __future__ import annotations
 
 import argparse
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -41,7 +42,7 @@ def mcp_servers(rows) -> list[dict]:
 
 
 class Session:
-    def __init__(self, install: Path, cwd: str, *, mcp_servers_rows=None):
+    def __init__(self, install: Path, cwd: str, *, mcp_servers_rows=None, product_client=False):
         root = Path(cwd)
         if not root.is_absolute() or not root.is_dir():
             raise ValueError("Session cwd must be an existing absolute directory")
@@ -61,6 +62,8 @@ class Session:
             with open(config, "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as handle:
                 json.dump({"cwd": str(root), "servers": servers}, handle)
             extra = ["--mcp-config", str(config)]
+        if product_client:
+            extra.append("--product-client")
         try:
             self.process = subprocess.Popen(
                 [sys.executable, str(Path(__file__).with_name("run.py")), "--install", str(install),
@@ -204,8 +207,9 @@ class Server:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", type=Path, required=True)
+    parser.add_argument("--product-client", action="store_true", help="use the pinned DigitalMate Hive client")
     args = parser.parse_args()
-    server = Server(args.install.resolve())
+    server = Server(args.install.resolve(), factory=partial(Session, product_client=args.product_client))
     def interrupted(signum, frame):
         raise SystemExit(128 + signum)
     for signum in (signal.SIGINT, signal.SIGTERM):
