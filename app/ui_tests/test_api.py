@@ -261,8 +261,8 @@ class Reads(Case):
         got = self.get("/leaderboard").json
         page = self.client.get("/api/leaderboard"); self.addCleanup(page.close)
         self.assertEqual(got, page.json)                                         # the document its page reads, of the open workspace
-        rows = {r["name"]: r for r in got["rows"] if r["has_runs"]}
-        row = rows["Codex"]
+        rows = {r["agent"]: r for r in got["rows"] if r["has_runs"]}
+        row = rows["codex"]
         self.assertEqual((row["shared"]["axes"]["Retrieval"]["n"], row["shared"]["axes"]["Retrieval"]["resolved"], row["rank"]["capabilities"], got["empty"]),
                          (2, .5, 2, ""))
         self.assertEqual(row["runs"], ["/one/same", "/two/same"])                # two runs of one name, told apart by folder
@@ -568,7 +568,7 @@ class Runs(Case):
         got = self.post("/runs/check", {"recipe": gsm8k()})
         self.assertEqual(got.status_code, 200)
         self.assertEqual(sorted(got.json), ["confirm", "errors", "jobs", "machines", "notes", "ready", "review"])
-        self.assertEqual((got.json["errors"], got.json["ready"], got.json["confirm"]), ([], True, "Run all problems of GSM8K with GSM8K original?"))
+        self.assertEqual((got.json["errors"], got.json["ready"], got.json["confirm"]), ([], True, "Run all problems of GSM8K with Model only?"))
         self.assertEqual([(m["where"], m["label"]) for m in got.json["machines"]], [("local", "this machine")])
         self.assertIn([2, "Dataset", "GSM8K test · 1319 problems"], got.json["review"])
         self.assertEqual((execution.EXECUTIONS, os.path.exists(self.tmp / "runs")), ({}, False))
@@ -594,8 +594,8 @@ class Runs(Case):
         r = self.post("/runs", {"recipe": gsm8k(where=["nobody@10.9.9.9"]), "confirm": True})
         self.assertEqual((r.status_code, r.json["error"], r.json["ready"]), (409, "A machine lacks what this recipe needs: see machines.", False))
         r = self.post("/runs", {"recipe": gsm8k()})                              # the whole dataset is a decision: asked, never assumed
-        self.assertEqual((r.status_code, r.json["confirm"]), (409, "Run all problems of GSM8K with GSM8K original?"))
-        self.assertEqual(r.json["error"], 'Run all problems of GSM8K with GSM8K original? Send "confirm": true to start it.')
+        self.assertEqual((r.status_code, r.json["confirm"]), (409, "Run all problems of GSM8K with Model only?"))
+        self.assertEqual(r.json["error"], 'Run all problems of GSM8K with Model only? Send "confirm": true to start it.')
         for yes in ("true", 1, "yes"):                                           # only true is a yes
             self.assertEqual(self.post("/runs", {"recipe": gsm8k(), "confirm": yes}).status_code, 409, yes)
         with patch.dict(os.environ):

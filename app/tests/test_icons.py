@@ -21,7 +21,7 @@ SINKS = {
                               ("web/filters.py", r'KIT_ICONS.get\(key, ("[a-z0-9-]+")\)')],
     ("templates/base.html", "icon"): [("templates/base.html", r"for kind, label, list_ep, entry_ep, icon in \[(.*?)\] %\}", r",\s*([^,()]+)\)")],
     ("templates/_cards.html", "f.icon"): [ICON_KWARG],
-    ("templates/_cards.html", "v.icon"): [("web/builder.py", r'"icon": ("x")')],
+    ("templates/_cards.html", "v.icon"): [("web/builder.py", r'"icon": ("x-circle")')],
     ("templates/_tables.html", "key"): [("templates/_tables.html", r"for key, name in \((.*?)\) %\}", r"\(([^,()]+),")],
     ("templates/_tables.html", "c.filter_icon"): [("templates/**/*.html", r"\bfilter_icon=([^,)\s]+)")],
     ("templates/_tables.html", "icon"): [ICON_KWARG],
@@ -165,6 +165,28 @@ class Icons(unittest.TestCase):
                     edges = (centre, 0.0) if DUO in e.get("style", "") else (centre,)
                     for axis, at in lines:
                         self.assertIn(at % 1, edges, f"{name}: a {width} px line on {axis}={at} in the {box} drawing")
+
+    def test_each_meaning_has_its_own_symbol_and_no_glyph_stands_for_one(self):
+        """One icon, one meaning (ui.md): each place names the symbol of its own meaning, and no text glyph is an icon."""
+        places = [  # (file, the markup around the icon: it names this symbol, never a neighbour's)
+            # The Leaderboard medals stay drawn by board.js: an illustration, not a symbol with a meaning (owner's call).
+            ("templates/runs/index.html", r'id="density-btn"[^>]*><svg class="ic" aria-hidden="true"><use href="#i-density"/>'),
+            ("templates/traces/trial.html", r'class="wf-zoom"[^>]*\n[^>]*><svg class="ic" aria-hidden="true"><use href="#i-zoom"/>'),
+            ("templates/workspaces/workspaces.html", r'aria-label="Open"><title>Open</title><use href="#i-workspace-open"/>'),
+            ("templates/base.html", r'id="rail-open"[^>]*>\s*<svg class="ic"><use href="#i-sidebar-left-expand"/>'),
+            ("templates/base.html", r'id="onb-open"[^>]*><svg class="ic"><use href="#i-signpost"/>'),
+            ("templates/traces/_attempts.html", r'<svg class="ic attempt-retried" aria-hidden="true"><use href="#i-repeat"/>'),
+            ("static/onboarding.js", r'<span class="brand-mark onb-mark" aria-hidden="true"></span>'),
+        ]
+        for path, pattern in places:
+            self.assertRegex(text(APP / path), pattern, path)
+        settings = text(APP / "templates/settings/settings.html")
+        for test in ("data-provider-test-all", 'data-provider-test="', "data-test-machine"):
+            self.assertRegex(settings, re.escape(test) + r'[^<]*><svg class="ic" aria-hidden="true"><use href="#i-test"/>', test)
+        self.assertNotIn('#i-x"', text(APP / "templates/catalogue/benchmark.html"), "not proven is #i-x-circle; #i-x closes")
+        for path in SOURCES:
+            if path.suffix in (".html", ".js"):
+                self.assertFalse(set("⇔⤢●") & set(text(path)), f"{path.relative_to(APP)}: a glyph drawn as an icon")
 
     def test_straight_lines_are_read_from_path_data(self):
         self.assertEqual(list(straight_lines("M7.5 3.5v8M3.5 7.5h8")), [("x", 7.5), ("y", 7.5)])

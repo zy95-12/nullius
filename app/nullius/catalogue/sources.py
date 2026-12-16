@@ -15,6 +15,8 @@ import os
 import re
 from typing import List, Optional
 
+from nullius.runs import parse
+
 _GITHUB = re.compile(r"^https://github\.com/([^/]+/[^/]+?)(?:\.git)?/?$")
 _HF = re.compile(r"^https://huggingface\.co/datasets/([^/]+/[^/]+)/resolve/([^/]+)/")
 _HF_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -23,12 +25,7 @@ _REVISION = re.compile(r"^[^/\s]+$")
 
 
 def _size(n) -> str:
-    if not isinstance(n, int) or n <= 0:
-        return ""
-    for unit, scale in (("GB", 10 ** 9), ("MB", 10 ** 6), ("kB", 10 ** 3)):
-        if n >= scale:
-            return f"{n / scale:.1f} {unit}".replace(".0 ", " ")
-    return f"{n} B"
+    return parse.size(n) if isinstance(n, int) and n > 0 else ""
 
 
 def _repo(upstream: dict) -> dict:

@@ -2,8 +2,8 @@
 {% from '_page.html' import page_head %}
 {% from 'catalogue/_tasks_list.html' import tasks_list, tasks_state %}
 {% block title %}Run builder · Nullius{% endblock %}
-{% block crumb %}/ run builder{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">{# the Agent step's cards #}
+{% block crumb %}/ Run builder{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">{# the Setup step's cards #}
 <link rel="stylesheet" href="{{ url_for('static', filename='runs/launches.css') }}">{# the Delete question's dialog #}
 <link rel="stylesheet" href="{{ url_for('static', filename='builder/command-builder.css') }}">
 <script src="{{ url_for('static', filename='tables.js') }}"></script>{% endblock %}

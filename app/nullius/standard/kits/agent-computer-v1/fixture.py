@@ -260,8 +260,8 @@ class Fixture:
         c = self.tk.Canvas(self.root, width=760, height=540, background="#ffffff", highlightthickness=2,
                            highlightbackground="#90a4ae", yscrollincrement=20)
         c.place(relx=0.5, rely=0.5, anchor="center")
-        for i in range(rows):
-            img = bitmap(self.tk, c, LIST_WORDS[i % len(LIST_WORDS)], scale, paper="#ffffff")
+        for i in range(rows):           # numbered: no two rows alike, so every scroll changes the screen
+            img = bitmap(self.tk, c, f"{i + 1:02d} {LIST_WORDS[i % len(LIST_WORDS)]}", scale, paper="#ffffff")
             self.images.append(img)
             c.create_image(40, 40 + i * step, image=img, anchor="nw")
         img = bitmap(self.tk, c, " ".join(self.values["words"]), SCROLL_SCALE, paper="#ffffff")

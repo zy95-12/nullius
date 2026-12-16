@@ -12,7 +12,7 @@ Software engineering: change a real repository as a pull request describes, so i
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>642</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2509.16941">SWE-Bench Pro: Can AI Agents Solve Long-Horizon Software Engineering Tasks?</a>, arXiv · 2025</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets

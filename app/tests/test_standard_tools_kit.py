@@ -271,11 +271,11 @@ class KitVersions(unittest.TestCase):
                           definitions.problems(dict(base, kit_version=bad), "benchmark"), bad)
         self.assertEqual(definitions.problems(dict(base, kit_version=3), "benchmark"), [])
 
-    def test_a_proof_on_an_older_kit_is_still_a_proof_and_says_so(self):
+    def test_a_score_on_an_older_kit_is_still_a_score_and_says_so(self):
         old = {"passed": "2/2", "on": "2026-10-10"}                                  # from before kits had versions
         self.assertEqual(definitions.proof_kit(old), 1)
         self.assertFalse(definitions.on_current_kit("agent.tools/v1", old))
-        self.assertEqual(definitions.older_kit("agent.tools/v1", old), "proven on kit v1; kit v2 is current")
+        self.assertEqual(definitions.older_kit("agent.tools/v1", old), "scored on kit v1; kit v2 is current")
         self.assertTrue(definitions.on_current_kit("agent.task/v1", old))
         self.assertIsNone(definitions.older_kit("agent.task/v1", old))
         new = dict(old, kit_version=2)
@@ -283,13 +283,13 @@ class KitVersions(unittest.TestCase):
         self.assertIsNone(definitions.older_kit("agent.tools/v1", new))
         self.assertIsNone(definitions.older_kit("agent.tools/v1", None))
 
-    def test_cli_names_an_older_proof_and_still_counts_it(self):
+    def test_cli_names_an_older_score_and_still_shows_it(self):
         from nullius.standard import cli
         from nullius.standard.contract import match
         d = {"_kind": "agent", "label": "Bot", "key": "bot", "offers": ["agent.task/v1", "agent.tools/v1"],
              "proven": {"agent.task/v1": {"passed": "3/3"}, "agent.tools/v1": {"passed": "2/2"}}}
-        self.assertEqual(cli.older(d), ["agent.tools/v1 proven on kit v1; kit v2 is current"])
-        self.assertEqual(cli.older(d, ["agent.task/v1"]), [])
+        self.assertEqual(cli.scores(d), "kits agent.task/v1 3/3, agent.tools/v1 2/2 (scored on kit v1; kit v2 is current)")
+        self.assertEqual(cli.scores(d, ["agent.task/v1"]), "kits agent.task/v1 3/3")
         self.assertEqual(match.fit(definitions.kit("agent.tools/v1"), d), [])        # still a fit
 
 

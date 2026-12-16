@@ -1,5 +1,6 @@
-"""Conformance writes down what passed, takes back what failed, and is the
-only way a port gets into ``offers``."""
+"""Conformance writes down each kit's score: a passed kit is its port's
+record, a failed one is kept under ``failed`` until it passes. Neither changes
+what an agent offers, nor what it may run."""
 from __future__ import annotations
 
 import os
@@ -80,14 +81,24 @@ class ConformTest(unittest.TestCase):
         self.assertEqual(d["offers"], ["cap.memory/v1"])
 
 
-    def test_a_kit_that_fails_takes_the_claim_back(self):
+    def test_a_failed_kit_is_kept_as_its_score_and_refuses_nothing(self):
         got, d = self.check("agent", "fake", ["agent.task/v1"])          # it shouts the prompt back: not the word
         self.assertFalse(got["agent.task/v1"]["ok"])
-        self.assertNotIn("agent.task/v1", d["offers"])
-        self.assertNotIn("agent.task/v1", d["proven"])
-        self.assertEqual(definitions.problems(d, "agent"), [])          # still a valid definition, offering less
-        kit = definitions.kit("agent.task/v1")
-        self.assertTrue(match.fit(kit, d))                              # and no longer a fit for what needs it
+        self.assertNotIn("agent.task/v1", d["proven"])                  # no longer a passed record
+        rec = definitions.kit_result(d, "agent.task/v1")
+        self.assertEqual((rec["ok"], rec["passed"]), (False, got["agent.task/v1"]["passed"]))     # its score, kept
+        self.assertEqual(definitions.problems(d, "agent"), [])          # still a valid definition
+        self.assertIn("agent.task/v1", d["offers"])
+        self.assertEqual(match.fit(definitions.kit("agent.task/v1"), d), [])                       # and still a fit
+
+    def test_a_kit_that_passes_takes_its_failure_away(self):
+        definitions.save(definitions.get("module", "fakemem", self.root),
+                         lambda cur: cur.update(proven={"failed": {"cap.memory/v1": {"passed": "0/2"}}}))
+        self.assertFalse(definitions.kit_result(definitions.get("module", "fakemem", self.root), "cap.memory/v1")["ok"])
+        got, d = self.check("module", "fakemem", ["cap.memory/v1"])
+        self.assertTrue(got["cap.memory/v1"]["ok"])
+        self.assertNotIn("failed", d["proven"])
+        self.assertEqual(definitions.kit_result(d, "cap.memory/v1")["passed"], "2/2")
 
     def test_candidates_follow_the_family_and_the_form(self):
         a = definitions.get("agent", "fake", self.root)
@@ -95,6 +106,10 @@ class ConformTest(unittest.TestCase):
                                                  "agent.computer/v1"])
         cmd = dict(a, start={"command": ["x", "{prompt}"]})
         self.assertEqual(conform.candidates(cmd), ["agent.task/v1", "agent.workspace/v1", "agent.search/v1"])
+        both = dict(a, start=dict(a["start"], command=["x", "{mcp}", "{prompt}"], resume=["x", "-c", "{mcp}", "{prompt}"]))
+        self.assertEqual(conform.candidates(definitions.by_way(both, "cli")), conform.candidates(a))
+        self.assertEqual(conform.candidates(definitions.by_way(dict(both, start=dict(both["start"], command=["x", "{prompt}"])), "cli")),
+                         ["agent.task/v1", "agent.workspace/v1", "agent.conversation/v1", "agent.search/v1"])
         self.assertEqual(conform.candidates(definitions.get("module", "fakemem", self.root)), ["cap.memory/v1"])
 
     def invoke(self, other, *args):
@@ -151,11 +166,13 @@ class ConformTest(unittest.TestCase):
         with mock.patch.object(conform, "candidates", return_value=["agent.task/v1", "agent.workspace/v1"]), \
                 mock.patch.object(run, "run", side_effect=["passed-job", run.BenchmarkRefused("no engine")]), \
                 mock.patch.object(conform.parse, "parse_job", return_value=passed):
-            conform.check(other, model="m", provider="custom", jobs_root=os.path.join(self.tmp, "jobs"),
+            # over ACP through an adapter: the record says which
+            conform.check(dict(other, upstream=dict(other.get("upstream") or {}, adapter={"package": "fake-acp", "version": "1.2.0", "license": "MIT"})),
+                          model="m", provider="custom", jobs_root=os.path.join(self.tmp, "jobs"),
                           say=lambda s: None, env={"MODEL_API_URL": "http://127.0.0.1:9/v1"}, unsandboxed=True)
         saved = definitions.get("agent", "fake", self.root)
         self.assertEqual(saved["proven"].get("agent.workspace/v1"), kept)
-        self.assertEqual(saved["proven"]["agent.task/v1"]["passed"], "1/1")
+        self.assertEqual((saved["proven"]["agent.task/v1"]["passed"], saved["proven"]["agent.task/v1"]["adapter"]), ("1/1", "1.2.0"))
 
     def test_every_kit_refused_saves_nothing_and_exits_two(self):
         other = definitions.get("agent", "fake", self.root)

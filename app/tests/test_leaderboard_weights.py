@@ -67,7 +67,7 @@ class Weights(unittest.TestCase):
 
     def test_percent_uses_the_same_tie_rounding_as_the_page(self):
         for value, shown in ((1 / 16, "6.3%"), (5 / 16, "31.3%"), (3 / 16, "18.8%"),
-                             (0.0015, "0.1%"), (1, "100%"), (0, "0%"), (None, "—")):
+                             (0.0015, "0.1%"), (1, "100%"), (0, "0%"), (None, "–")):
             with self.subTest(value=value):
                 self.assertEqual(weights.percent(value), shown)
 

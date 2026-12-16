@@ -35,7 +35,11 @@ def reconcile_page(job_id):
     j = shared._job_for_request(job_id)
     if not j:
         abort(404)
-    return render_template("runs/reconcile.html", job=j, view=view_of(j, threshold_requested()),
+    view = view_of(j, threshold_requested())
+    causes = {c for opts in reconcile.COMPATIBLE.values() for c in opts} | {
+        r["choice"] for rows in view["rows"].values() for r in rows if r["choice"]}
+    return render_template("runs/reconcile.html", job=j, view=view,
+                           CAUSE_LABELS={c: questions.choice_label(c) for c in causes},
                            STATUSES=reconcile.STATUSES, STATUS_LABELS=reconcile.STATUS_LABELS,
                            COMPATIBLE=reconcile.COMPATIBLE, SUGGESTS=reconcile.SUGGESTS,
                            C_ORDER=classify.ORDER, C_LABELS=classify.LABELS, default_threshold=reconcile.THRESHOLD,

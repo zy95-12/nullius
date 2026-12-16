@@ -128,7 +128,7 @@ class MeetingPoints(unittest.TestCase):
 
             with mock.patch.object(run.Run, "drive_agent", drive):
                 path = Path(run.run(bench, other, model="m", provider="custom", jobs_root=tmp, concurrency=1,
-                                    proving=True, unsandboxed=True, retries=1, timeouts={"setup": 30, "agent": 10},
+                                    unsandboxed=True, retries=1, timeouts={"setup": 30, "agent": 10},
                                     max_calls=1, env={"MODEL_API_URL": "http://127.0.0.1:9/v1"}, say=lambda _: None))
             self.assertEqual(len(seen), 2)
             current, previous = path / "one__u0000", path / "retried/one__u0000.try-1"

@@ -112,6 +112,9 @@ def load(root: Optional[str] = None) -> Tuple[List[dict], List[str]]:
         if key in benchmarks:                    # else a recipe or a command naming the benchmark would run the suite
             bad.append(f"suite {key}: a benchmark has this key: give the suite another")
             continue
+        if key == "none":                        # the Leaderboard's word for no suite
+            bad.append("suite none: this key means no suite: give the suite another")
+            continue
         try:
             out += _read(folder, key)
         except (OSError, ValueError) as e:
@@ -126,6 +129,21 @@ def find(ref: str, root: Optional[str] = None) -> Optional[dict]:
 
 def tasks(s: dict, members: Optional[List[dict]] = None) -> int:
     return sum(len(m["units"]) for m in (s["members"] if members is None else members))
+
+
+def select(s: dict, ids: Optional[List[str]] = None) -> dict:
+    """The selected members, in suite order, keeping their pins and tasks. Omitted means all; empty is refused."""
+    if ids is None:
+        return s
+    if not isinstance(ids, list) or not all(isinstance(k, str) for k in ids):
+        raise Refused("Choose suite members by their benchmark.dataset IDs")
+    if not ids:
+        raise Refused("Choose at least one suite member")
+    known = {m["id"] for m in s["members"]}
+    unknown = list(dict.fromkeys(k for k in ids if k not in known))
+    if unknown:
+        raise Refused("Unknown suite members: " + ", ".join(unknown))
+    return dict(s, members=[m for m in s["members"] if m["id"] in ids])
 
 
 def bench_of(benches: List[dict], member: dict) -> Optional[dict]:
@@ -150,15 +168,49 @@ def groups(s: dict, benches: List[dict]) -> List[dict]:
     return list(out.values())
 
 
+def member_labels(s: dict, benches: List[dict]) -> Dict[str, dict]:
+    """Checked Leaderboard axes of each member's included tasks at its pin. Cuts and checked copies use their
+    whole/source dataset's labels, as on the board. Unchecked task rules never supply badges; notes say when labels
+    are missing, unreadable or unchecked. A missing family is left empty, never inferred from the category."""
+    from nullius.leaderboard import labels   # its data does not travel in a runner snapshot, which never asks this
+    keys = {m["benchmark"] for m in s["members"]}
+    loaded, out = labels.load([b for b in benches if b["key"] in keys]), {}
+    for g in groups(s, benches):
+        b = g["bench"]
+        for m in g["members"]:
+            axes, notes = set(), []
+            if m["id"] in g["gone"]:
+                notes.append("Labels unavailable: " + g["gone"][m["id"]])
+            else:
+                own, version = loaded[b["key"]], definitions.version_identity(b)
+                d = next(d for d in b["datasets"] if d["id"] == m["dataset"])
+                whole = d.get("subset_of") or d["id"]
+                copies = own.same(version, whole)
+                tasks = {copies.get(unit, (whole, unit)) for unit in m["units"]}
+                axes.update(*(own.axes(version, dataset, unit) for dataset, unit in tasks))
+                if own.problems:
+                    notes.append("Some labels could not be read")
+                if any((d, unit) in tasks for d, unit, _ in own.unchecked(version)):
+                    notes.append("Labels not checked at this version")
+                if any(c.dataset == whole and version not in c.checked and unit not in copies
+                       for c in own.copies for unit, _ in c.tasks if unit in m["units"]):
+                    notes.append("Task copies not checked at this version")
+                if not axes and not notes:
+                    notes.append("No labels")
+            out[m["id"]] = {**{family: [a for a in values if a in axes] for family, values in labels.FAMILIES.items()},
+                            "notes": notes}
+    return out
+
+
 def roles(b: dict, dataset: str, who: str, judge_model: str = "") -> List[str]:
     """The roles besides the participant's that a run of ``b``'s ``dataset`` by ``who`` calls a model for, as ``run``
     reads them: ``judge`` (its dataset's judge, a retired one only when named, an experiment judge only when named) and
-    ``simulator`` (a model playing its user, never asked by a check). A suite passes ``--judge-*`` and
+    ``simulator`` (a model playing its user on that dataset, never asked by a check). A suite passes ``--judge-*`` and
     ``--simulator-*`` to these members alone: ``run`` refuses a role's provider of a benchmark without that role."""
     j = definitions.judge_of(b, next((d for d in b["datasets"] if d["id"] == dataset), None))
     judged = bool(j) and (judge_model or not j.get("retired") or who not in definitions.CONTROLS) \
         or bool(judge_model and (b.get("score") or {}).get("experiment_judge"))
-    return [r for r, on in (("judge", judged), ("simulator", bool(b.get("simulator")) and who not in definitions.CONTROLS)) if on]
+    return [r for r, on in (("judge", judged), ("simulator", bool(definitions.simulator_of(b, dataset)) and who not in definitions.CONTROLS)) if on]
 
 
 # the command's options a suite refuses
@@ -177,7 +229,7 @@ def job_name(launch: str, member: str, shard: Optional[Tuple[int, int]] = None) 
 
 
 def plan(s: dict, defs: Dict[str, List[dict]], who: str, *, model: str = "", provider: str = "", backend: str = "local",
-         judge_model: str = "") -> dict:
+         judge_model: str = "", way: Optional[str] = None) -> dict:
     """What a run of the suite by one participant ``who`` (an agent's or a Module's ref, ``nop`` or ``oracle``) does:
     {word, participant, runs, unsupported}. ``runs``, in the suite's order: {member, benchmark (its ref at the
     member's pin), dataset, units, who, bench_options, roles, model?}, ``who`` the participant or, for a member the suite
@@ -188,38 +240,54 @@ def plan(s: dict, defs: Dict[str, List[dict]], who: str, *, model: str = "", pro
     the members it does not run: one whose pin or dataset is gone (``groups``), those it does not fit, one whose own
     procedure cannot run with ``model`` (none yet: it runs, the model is asked later), and on the boat ``backend`` one
     whose tasks each boot a VM, where a run takes a whole dataset. ``participant``: its ref, as a job's config names
-    it. ``word``: the participant in a job's name. Refused: an unknown participant, a procedure named as one, and a participant that runs no member."""
+    it. ``word``: the participant in a job's name. An agent with ACP and a CLI is judged ``way``, the one its run names,
+    never changed; with none, the first of ``ways``, else the way that runs more of them, ACP on a tie. ``way``, the one
+    judged, and ``ways``, those that run every member the other runs, ACP first, are said for such an agent alone.
+    Refused: an unknown participant, a procedure named as one, and a participant that runs no member."""
     if who in definitions.SETUPS:
         raise Refused(f"{who}: a member runs its own procedure when the suite gives it one: name an agent, a Module or a check")
     o = None if who in definitions.CONTROLS else definitions.find(defs["agent"], who) or definitions.find(defs["module"], who)
     if o is None and who not in definitions.CONTROLS:
         raise Refused(f"no agent or Module {who!r}")
-    runs, unsupported = [], []
-    for g in groups(s, defs["benchmark"]):
-        b, settings = g["bench"], g["settings"]
-        setup, ran, why = settings.get("setup") or "", who, []
-        if b is None:                            # every member of it is gone
-            pass
-        elif o is None:                          # a check: the members that declare it
-            why = [] if definitions.control(b, who) else [f"{b['label']} declares no {who} control"]
-        elif setup:
-            # the original asks a paper model by its own name, given as the provider serves it too (a benchmark's run in the builder)
-            asked = definitions.upstream_name((b.get("setups") or {}).get("original") or {}, model, provider) if setup == "original" else model
-            got, said = definitions.setup(b, setup, asked, provider, (settings.get("bench_options") or {}).get("agent", "")) if model else (True, "")
-            why, ran = [] if got else [f"{b['label']} cannot run its own procedure: {said}"], setup
-        else:
-            why = match.fit(b, o)
-        if b and backend == "boat" and definitions.boots_vms(b):
-            why = why + [f"{b['label']} boots a VM for each task: on the boat backend it runs a whole dataset, never a suite's tasks alone"]
-        for m in g["members"]:
-            gone = g["gone"].get(m["id"]) or "; ".join(why)
-            if gone:
-                unsupported.append({"member": m["id"], "why": gone})
+    gs = groups(s, defs["benchmark"])
+
+    def members(w: Optional[str]):
+        runs, unsupported = [], []
+        for g in gs:
+            b, settings = g["bench"], g["settings"]
+            setup, ran, why = settings.get("setup") or "", who, []
+            if b is None:                            # every member of it is gone
+                pass
+            elif o is None:                          # a check: the members that declare it
+                why = [] if definitions.control(b, who) else [f"{b['label']} declares no {who} control"]
+            elif setup:
+                # the original asks a paper model by its own name, given as the provider serves it too (a benchmark's run in the builder)
+                asked = definitions.upstream_name((b.get("setups") or {}).get("original") or {}, model, provider) if setup == "original" else model
+                got, said = definitions.setup(b, setup, asked, provider, (settings.get("bench_options") or {}).get("agent", "")) if model else (True, "")
+                why, ran = [] if got else [f"{b['label']} cannot run its own procedure: {said}"], setup
             else:
-                runs.append({"member": m["id"], "benchmark": definitions.ref_of(b), "dataset": m["dataset"], "units": m["units"], "who": ran,
-                             "bench_options": dict(settings.get("bench_options") or {}), "roles": roles(b, m["dataset"], ran, judge_model),
-                             **({"model": asked} if ran == setup and model else {})})
+                why = match.fit(b, definitions.by_way(o, w))
+            if b and backend == "boat" and definitions.boots_vms(b):
+                why = why + [f"{b['label']} boots a VM for each task: on the boat backend it runs a whole dataset, never a suite's tasks alone"]
+            for m in g["members"]:
+                gone = g["gone"].get(m["id"]) or "; ".join(why)
+                if gone:
+                    unsupported.append({"member": m["id"], "why": gone})
+                else:
+                    runs.append({"member": m["id"], "benchmark": definitions.ref_of(b), "dataset": m["dataset"], "units": m["units"], "who": ran,
+                                 "bench_options": dict(settings.get("bench_options") or {}), "roles": roles(b, m["dataset"], ran, judge_model),
+                                 **({"model": asked} if ran == setup and model else {})})
+        return runs, unsupported
+
+    two = o is not None and definitions.both_ways(o.get("start"))
+    tried = {w: members(w) for w in (definitions.WAYS if two else (None,))}
+    ran_by = {w: {r["member"] for r in got[0]} for w, got in tried.items()}
+    ways = [w for w in tried if w and all(ran_by[w] >= x for x in ran_by.values())]
+    judged = (way if way in definitions.WAYS else ways[0] if ways else
+              max(definitions.WAYS, key=lambda w: (len(ran_by[w]), w == "acp"))) if two else None
+    runs, unsupported = tried[judged]
     if not runs:
         raise Refused(f"{who} runs no member: " + "; ".join(f"{x['member']}: {x['why']}" for x in unsupported))
     return {"word": who if o is None else definitions.job_word(o), "participant": who if o is None else o.get("_ref") or o["key"],
+            **({"way": judged, "ways": ways} if two else {}),
             "runs": runs, "unsupported": unsupported}

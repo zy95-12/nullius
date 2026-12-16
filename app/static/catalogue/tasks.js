@@ -54,7 +54,7 @@ function mount(page, opts = {}) {
     return String(params) ? url + (url.includes('?') ? '&' : '?') + params : url;
   };
   const post = (url, body) => nulliusFetch(at(url), {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': d.csrf}, body: JSON.stringify(body)});
-  const count = n => `${n.toLocaleString('en-US')} ${n === 1 ? nouns.replace(/s$/, '') : nouns}`;
+  const count = n => `${n.toLocaleString('en-US').replace(/,/g, '\u202f')} ${n === 1 ? nouns.replace(/s$/, '') : nouns}`;
 
   // the notice: its line, and a link to where a licence is set or the button that starts a full listing
   function say(text, warn, got) {
@@ -70,12 +70,12 @@ function mount(page, opts = {}) {
   const inDatasets = n => `${n} dataset${n === 1 ? '' : 's'}`;
   function chosenLine() {
     keep();
-    const others = Object.keys(parts).filter(k => k !== here), all = total().toLocaleString('en-US');
+    const others = Object.keys(parts).filter(k => k !== here), all = total().toLocaleString('en-US').replace(/,/g, '\u202f');
     const allKnown = [...chosen].every(u => knownQuestions.has(u));
     const nQuestions = [...chosen].reduce((n, u) => n + (questions[here]?.[u] || knownQuestions.get(u) || []).length, 0);
     $('tasks-chosen').textContent = d.questions === 'true' && chosen.size && allKnown
       ? `${count(chosen.size)} · ${nQuestions} ${nQuestions === 1 ? 'question' : 'questions'} chosen`
-      : `${chosen.size.toLocaleString('en-US')} chosen` + (others.length ? ' here' : '');
+      : `${chosen.size.toLocaleString('en-US').replace(/,/g, '\u202f')} chosen` + (others.length ? ' here' : '');
     if ($('tasks-bar-chosen')) $('tasks-bar-chosen').textContent = others.length
       ? `${all} chosen in ${inDatasets(others.length + (chosen.size ? 1 : 0))}` : $('tasks-chosen').textContent;
     // each dataset with something chosen, this one pressed: a click opens the other's page, its chosen kept
@@ -85,7 +85,7 @@ function mount(page, opts = {}) {
       strip.hidden = !others.length;
       strip.innerHTML = !others.length ? '' : '<span class="tasks-catname muted small">Chosen</span>'
         + shown.map(k => `<button type="button" class="filter-pill" data-part="${esc(k)}" aria-pressed="${k === here}">`
-          + `${esc((pages[k] || {}).label || k)} <span class="tasks-n">${(k === here ? chosen.size : parts[k].length).toLocaleString('en-US')}</span></button>`).join('')
+          + `${esc((pages[k] || {}).label || k)} <span class="tasks-n">${(k === here ? chosen.size : parts[k].length).toLocaleString('en-US').replace(/,/g, '\u202f')}</span></button>`).join('')
         + `<b class="tasks-parts-all">${all} chosen in ${inDatasets(shown.length)}</b>`;
     }
     // Show selected, Clear and the save bar once something is chosen; Show all while the chosen are shown
@@ -185,11 +185,11 @@ function mount(page, opts = {}) {
     st.fields = got.fields || {};
     facets(got.categories);
     const m = $('tasks-match');
-    if (m) { m.hidden = !writable || !got.total || st.showing; const n = got.total.toLocaleString('en-US'); m.textContent = got.total === got.of ? `Select all ${n}` : `Select the ${n} found`; }
+    if (m) { m.hidden = !writable || !got.total || st.showing; const n = got.total.toLocaleString('en-US').replace(/,/g, '\u202f'); m.textContent = got.total === got.of ? `Select all ${n}` : `Select the ${n} found`; }
     if ($('tasks-pick')) $('tasks-pick').hidden = !writable || !got.total || st.showing;
     if (st.showing) return showSelected();
     draw(got.tasks);
-    $('tasks-count').textContent = `${count(got.total)}` + (got.total !== got.of ? ` of ${got.of.toLocaleString('en-US')}` : '')
+    $('tasks-count').textContent = `${count(got.total)}` + (got.total !== got.of ? ` of ${got.of.toLocaleString('en-US').replace(/,/g, '\u202f')}` : '')
       + (got.described ? '' : ' · its driver gives ids alone');
     pager(); chosenLine();
   }

@@ -57,6 +57,17 @@ class JobCards(unittest.TestCase):
                             return !!r && r.left >= 0 && r.right <= root.clientWidth && root.scrollWidth === root.clientWidth; }"""
                         page.wait_for_function(inside)          # its rows are moved once the card has opened
                         card.locator("summary").click()
+                # a closed card's value with no break in it, such as a commit: it wraps inside the window
+                page.set_viewport_size({"width": 375, "height": 900})
+                card.locator("summary .v").first.evaluate("v => v.textContent = '5680b8b11ff2'.repeat(4)")
+                self.assertEqual(page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth"), 0)
+                # a judge tally of many groups: they wrap inside the board
+                page.locator(".rp .tally").evaluate("t => { const gs = [...t.children]; for (let i = 0; i < 2; i++) gs.forEach(g => t.append(g.cloneNode(true))); }")
+                for width in (1280, 900, 375):
+                    with self.subTest(tally=width):
+                        page.set_viewport_size({"width": width, "height": 900})
+                        self.assertEqual(page.evaluate("""() => { const t = document.querySelector('.rp .tally'), root = document.documentElement;
+                            return [Math.max(0, t.scrollWidth - t.clientWidth), root.scrollWidth - root.clientWidth]; }"""), [0, 0])
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()

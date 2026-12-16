@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from '_page.html' import page_head %}
 {% block title %}Classifier vs judge · {{ job.job_id }} · Nullius{% endblock %}
-{% block crumb %}/ <a href="{{ url_for('job', job_id=job.job_id) }}">{{ job.job_id }}</a> / classifier vs judge{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('index') }}">Runs</a> / <a href="{{ url_for('job', job_id=job.job_id, workspace=request.args.get('workspace')) }}">{{ job.job_id }}</a> / classifier vs judge{% endblock %}
 {% block head %}
 <style>
   .rec-counts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 18px; font-size: 13px; }
@@ -24,7 +24,7 @@
   </p>
 
 {% if not view.applies %}
-<div class="alert warn" id="reconcile-not-applicable">This is a control run ({{ job.agent_label }}): its outcomes are a check on the tasks and the verifier, not an agent's attempt, so a failure cause over its transcript has nothing to reconcile with.</div>
+<div class="alert warn" id="reconcile-not-applicable">This is a control run ({{ job.agent_label|agentname }}): its outcomes are a check on the tasks and the verifier, not an agent's attempt, so a failure cause over its transcript has nothing to reconcile with.</div>
 {% else %}
 {% set c = view.counts %}
 <div class="rec-counts" id="reconcile-counts" aria-label="What was compared">
@@ -54,11 +54,11 @@
     <tr data-trial="{{ r.trial_name }}" data-status="{{ r.status }}" data-outcome="{{ r.outcome }}" data-choice="{{ r.choice or '' }}">
       <td><a class="mono" href="{{ url_for('trial', job_id=job.job_id, trial_name=r.trial_name) }}">{{ r.task }}</a></td>
       <td><span class="tag oc-{{ r.outcome }}">{{ r.outcome_label }}</span></td>
-      <td class="rec-compatible mono small">{{ r.compatible|join(' · ') if r.compatible else '—' }}</td>
-      <td>{% if r.choice %}<strong class="mono">{{ r.choice }}</strong>{% if r.version and r.version != QUESTIONS_VERSION %} <span class="badge" title="Judged under an earlier question vocabulary">{{ r.version }}</span>{% endif %}{% else %}<span class="faint">not judged</span>{% endif %}</td>
-      <td class="mono small">{% if r.confidence is not none %}{{ '%.0f'|format(r.confidence * 100) }}%{% else %}—{% endif %}</td>
-      <td class="mono small">{% if r.p is not none %}{{ '%.0f'|format(r.p * 100) }}%{% else %}—{% endif %}</td>
-      {% if with_suggests %}<td class="rec-suggest">{% if r.suggests %}{% for s in r.suggests %}<span class="tag oc-{{ s }}">{{ C_LABELS[s] }}</span>{% if not loop.last %} or {% endif %}{% endfor %}{% if r.likely %} <span class="mono small" title="likely_outcome: the judge's own pick over the classifier's labels, {{ '%.0f'|format((r.likely_p or 0) * 100) }}% with confidence {{ '%.0f'|format((r.likely_confidence or 0) * 100) }}%; experimental, never the recorded outcome">direct {{ '%.0f'|format((r.likely_p or 0) * 100) }}%</span>{% endif %} <span class="faint small">Suggested from the transcript; recorded outcome: {{ r.outcome_label }}.</span>{% else %}—{% endif %}</td>{% endif %}
+      <td class="rec-compatible small">{% for k in r.compatible %}<span title="{{ k }}">{{ CAUSE_LABELS[k] }}</span>{{ ' · ' if not loop.last }}{% else %}{{ NO_VALUE }}{% endfor %}</td>
+      <td>{% if r.choice %}<strong title="{{ r.choice }}">{{ CAUSE_LABELS[r.choice] }}</strong>{% if r.version and r.version != QUESTIONS_VERSION %} <span class="badge" title="Judged under an earlier question vocabulary">{{ r.version }}</span>{% endif %}{% else %}<span class="faint">not judged</span>{% endif %}</td>
+      <td class="mono small">{% if r.confidence is not none %}{{ '%.0f'|format(r.confidence * 100) }}%{% else %}{{ NO_VALUE }}{% endif %}</td>
+      <td class="mono small">{% if r.p is not none %}{{ '%.0f'|format(r.p * 100) }}%{% else %}{{ NO_VALUE }}{% endif %}</td>
+      {% if with_suggests %}<td class="rec-suggest">{% if r.suggests %}{% for s in r.suggests %}<span class="tag oc-{{ s }}">{{ C_LABELS[s] }}</span>{% if not loop.last %} or {% endif %}{% endfor %}{% if r.likely %} <span class="mono small" title="likely_outcome: the judge's own pick over the classifier's labels, {{ '%.0f'|format((r.likely_p or 0) * 100) }}% with confidence {{ '%.0f'|format((r.likely_confidence or 0) * 100) }}%; experimental, never the recorded outcome">direct {{ '%.0f'|format((r.likely_p or 0) * 100) }}%</span>{% endif %} <span class="faint small">Suggested from the transcript; recorded outcome: {{ r.outcome_label }}.</span>{% else %}{{ NO_VALUE }}{% endif %}</td>{% endif %}
     </tr>
   {% endfor %}
   </tbody>
@@ -116,7 +116,7 @@
 <div class="glossary">
   <p class="faint">Agreement means the judge’s pick is compatible with the recorded outcome. No compatible option means not comparable.</p>
   <dl class="cols" id="reconcile-table">
-    {% for k in C_ORDER %}<div><dt><span class="tag oc-{{ k }}">{{ C_LABELS[k] }}</span></dt><dd class="mono small">{{ COMPATIBLE[k]|join(' · ') if COMPATIBLE[k] else 'no correspondence: not comparable' }}</dd></div>{% endfor %}
+    {% for k in C_ORDER %}<div><dt><span class="tag oc-{{ k }}">{{ C_LABELS[k] }}</span></dt><dd class="small">{% for o in COMPATIBLE[k] %}<span title="{{ o }}">{{ CAUSE_LABELS[o] }}</span>{{ ' · ' if not loop.last }}{% else %}no correspondence: not comparable{% endfor %}</dd></div>{% endfor %}
   </dl>
 </div>
 {% endif %}

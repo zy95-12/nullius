@@ -12,7 +12,7 @@ Software engineering: fix a real GitHub issue in one of nine programming languag
 <tr><th>Runs on</th><td>Nullius, Harbor</td></tr>
 <tr><th>Tasks</th><td>300</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2504.21798">SWE-smith: Scaling Data for Software Engineering Agents</a>, arXiv · 2025</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets

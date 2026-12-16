@@ -13,7 +13,7 @@ its list is filled once.
 | Fetched | Only when **Update** or `nullius prices update` asks; a run reads the saved list and never the network |
 | Your prices | Win over the list. Kept in a file of their own that an update never opens. A row that cannot price is kept and named until it is set again |
 | One run | `--price MODEL=INPUT,OUTPUT[,CACHED,WRITE,WRITE_1H][/TOKENS=INPUT,OUTPUT...]` on [`nullius standard run`](../cli/run.md) prices that run only, over both |
-| A call's cost | The provider's own figure when its reply carries one (OpenRouter's does); else the price of exactly that model name; else none, shown as — |
+| A call's cost | The provider's own figure when its reply carries one (OpenRouter's does); else the price of exactly that model name; else none, shown as – |
 | Exact names | `gpt-4.1-nano` is not priced as `gpt-4.1` |
 | Past a prompt size | A prompt over a row's size, cached tokens in, prices the whole call at its rates |
 | Recorded | A job's `config.json` keeps the prices of the models it calls, each with its source (`list`, `own`, or `run` for `--price`) |

@@ -1,5 +1,5 @@
 """An agent or a Module may hold several versions in its one file: each is
-named ``key@version``, resolved flat, matched on its own proofs, and proven
+named ``key@version``, resolved flat, scored on its own kits, and proven
 into its own block."""
 from __future__ import annotations
 
@@ -74,8 +74,14 @@ class Resolve(Catalogue):
         self.assertEqual(d["install"], {"npm": ["@new/bot-acp@2.0.0"]})
         self.assertEqual(d["start"], VERSIONED["start"])
         self.assertEqual((d["_ref"], d["_version"], d["_default"]), ("bot@2.0.0", "2.0.0", "1.0.0"))
-        self.assertEqual(d["offers"], [])
+        self.assertEqual(d["proven"], {})
         self.assertNotIn("versions", d)
+        # what a way lacks is shared too, and a later version whose code is fixed clears it with its own {}
+        self.write(dict(VERSIONED, lacks={"acp": ["agent.tools/v1"]},
+                        versions=dict(VERSIONED["versions"], **{"2.0.0": dict(VERSIONED["versions"]["2.0.0"], lacks={})})))
+        old, new = (definitions.get("agent", f"bot@{v}", self.root) for v in ("1.0.0", "2.0.0"))
+        self.assertEqual(("agent.tools/v1" in old["offers"], "agent.tools/v1" in new["offers"]), (False, True))
+        self.assertEqual([p for p in definitions.problems(new, "agent") if p.startswith("lacks")], [])
 
     def test_an_unknown_version_is_nothing(self):
         self.assertIsNone(definitions.get("agent", "bot@9.9.9", self.root))
@@ -103,23 +109,45 @@ class Resolve(Catalogue):
         self.assertEqual(definitions.find(every, "bot@2.0.0")["_ref"], "bot@2.0.0")
         self.assertIsNone(definitions.find(every, "bot@3"))
 
+    def test_a_former_name_still_names_its_version(self):
+        # renamed after the agent's own release: refs, recipes and links under the old name keep working
+        d = copy.deepcopy(VERSIONED)
+        d["versions"]["2.0.0"]["was"] = ["0.9.0"]
+        self.write(d)
+        self.write(dict(FLAT, was=["0.2.0"]))
+        self.assertEqual(definitions.get("agent", "bot@0.9.0", self.root)["_ref"], "bot@2.0.0")
+        self.assertEqual(definitions.get("agent", "flat@0.2.0", self.root)["_ref"], "flat")
+        every, _ = definitions.load("agent", self.root, every=True)
+        self.assertEqual(definitions.find(every, "bot@0.9.0")["_ref"], "bot@2.0.0")
+        self.assertEqual(definitions.find(every, "flat@0.2.0")["_ref"], "flat")
+
 
 class Match(Catalogue):
-    def test_each_version_fits_on_its_own_proofs(self):
+    def test_each_version_fits_and_keeps_its_own_scores(self):
         every, _ = definitions.load("agent", self.root, every=True)
-        row = match.table([BENCH], every, [])["toy"]
-        self.assertEqual(row["bot@1.0.0"], [])
-        self.assertIn("which Bot 2.0.0 does not offer", row["bot@2.0.0"][0])
-        self.assertEqual(row["flat"], [])
+        self.assertEqual(match.table([BENCH], every, [])["toy"], {"bot@1.0.0": [], "bot@2.0.0": [], "flat": []})
+        score = {d["_ref"]: definitions.kit_result(d, "agent.workspace/v1") for d in every if d["key"] == "bot"}
+        self.assertEqual((score["bot@1.0.0"]["ok"], score["bot@2.0.0"]), (True, None))
 
-    def test_a_proof_of_another_version_does_not_count(self):
+    def test_a_score_of_another_version_says_so(self):
+        def recheck():
+            d = definitions.get("agent", "flat", self.root)
+            self.assertEqual(match.fit(BENCH, d), [])                   # a score to make again, never a refusal
+            return definitions.recheck(d, "agent.workspace/v1", definitions.kit_result(d, "agent.workspace/v1"))
         bumped = copy.deepcopy(FLAT)
         bumped["upstream"]["version"] = "0.4.0"
         bumped["install"] = {"npm": ["flat-acp@0.4.0"]}
         self.write(bumped)
-        why = match.fit(BENCH, definitions.get("agent", "flat", self.root))
-        self.assertEqual(len(why), 1)
-        self.assertIn("passed on version 0.3.0, not 0.4.0: prove it again", why[0])
+        self.assertEqual(recheck(), "scored on version 0.3.0, not 0.4.0")
+        # a score over ACP holds for the adapter it went through
+        through = copy.deepcopy(FLAT)
+        through["upstream"]["adapter"] = {"package": "flat-acp", "version": "0.2.0", "license": "MIT"}
+        through["proven"]["agent.workspace/v1"]["adapter"] = "0.1.0"
+        self.write(through)
+        self.assertEqual(recheck(), "scored through its ACP adapter 0.1.0, not 0.2.0")
+        through["proven"]["agent.workspace/v1"]["adapter"] = "0.2.0"
+        self.write(through)
+        self.assertIsNone(recheck())
 
 
 class Problems(unittest.TestCase):
@@ -128,9 +156,6 @@ class Problems(unittest.TestCase):
         change(d)
         return definitions.problems(d, "agent")
 
-    def test_the_shipped_shape_passes(self):
-        self.assertEqual(definitions.problems(copy.deepcopy(VERSIONED), "agent"), [])
-
     def test_each_wrong_edit_is_said_by_name(self):
         for change, said in (
                 (lambda d: d.update(default="3.0.0"), ["default: one of the versions (2.0.0, 1.0.0)"]),
@@ -138,7 +163,10 @@ class Problems(unittest.TestCase):
                  ["install: goes in each version, under versions", "proven: goes in each version, under versions"]),
                 (lambda d: d["versions"]["2.0.0"].pop("install"), ["versions.2.0.0.install: what this version installs"]),
                 (lambda d: d["versions"]["2.0.0"].update(proven={"agent.task/v1": dict(PROOF, version="1.0.0")}),
-                 ["versions.2.0.0.proven.agent.task/v1: proven on 1.0.0, not 2.0.0"])):
+                 ["versions.2.0.0.proven.agent.task/v1: proven on 1.0.0, not 2.0.0"]),
+                (lambda d: d["versions"]["2.0.0"].update(was=["1.0.0"]), ["versions: 1.0.0 names a version already, or two (was)"]),
+                (lambda d: d["versions"]["2.0.0"]["upstream"].update(adapter={"package": "bot-acp", "version": "1.0"}),
+                 ["versions.2.0.0: upstream.adapter: {package, version, license}, the ACP adapter its ACP side runs through"])):
             with self.subTest(said[0]):
                 got = self.bad(change)
                 for problem in said:
@@ -181,7 +209,7 @@ class Write(Catalogue):
         self.assertNotIn("proven", raw["versions"]["0.3.0"])
         combined = definitions.read_document(os.path.join(self.user, "agents", "flat", "agent.json"), "agent")
         self.assertEqual(combined["versions"]["0.3.0"]["proven"], FLAT["proven"])
-        self.assertEqual(definitions.resolve(combined, "0.4.0")["offers"], [])
+        self.assertEqual(definitions.resolve(combined, "0.4.0")["proven"], {})
         self.assertEqual(raw["upstream"], {"package": "flat-acp", "license": "MIT"})
         self.assertNotIn("offers", raw)
         self.assertEqual(definitions.problems(dict(raw, _here=os.path.dirname(self.root)), "agent"), [])

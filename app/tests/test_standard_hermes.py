@@ -88,6 +88,23 @@ class Startup(unittest.TestCase):
         self.assertEqual(self.stdout.getvalue(), "")
         self.assertEqual(self.stderr.getvalue(), "gateway stopped\ngateway stopped\n")
 
+    def test_root_takes_a_home_written_as_another_user(self):
+        real_stat = os.stat
+
+        def owned_by(owner):
+            def fake(path, *args, **kwargs):
+                st = real_stat(path, *args, **kwargs)
+                return os.stat_result((*st[:4], owner, *st[5:])) if str(path) == str(self.home) else st
+            return fake
+
+        for uid, owner in ((0, 1001), (0, 0), (1001, 1001)):
+            with self.subTest(uid=uid, owner=owner), patch("os.getuid", return_value=uid), \
+                 patch("os.stat", side_effect=owned_by(owner)), patch("os.lchown") as lchown, \
+                 self.assertRaises(SystemExit):
+                self.launch()
+            want = [(str(self.home), 0, 0), (str(self.config), 0, 0)] if uid == 0 and owner != 0 else []
+            self.assertEqual(sorted(c.args for c in lchown.call_args_list), sorted(want))
+
     def test_a_surviving_gateway_refuses_startup(self):
         self.gateway.find_gateway_pids.return_value = [123]
         with self.assertRaisesRegex(RuntimeError, "gateway still running"):

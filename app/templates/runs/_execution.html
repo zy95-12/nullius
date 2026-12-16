@@ -21,8 +21,8 @@
     {% if stop and ex.state in ('preparing', 'running', 'paused') %}<button type="button" class="btn sm ghost" id="execution-stop">Stop</button>{% endif %}
     {#- the job an ended run left on its host, copied here again (Execution.copy_back) #}
     {% if ex.plan.host %}<button type="button" class="btn sm" id="execution-copy-back"{% if not ex.unsynced or ex.state in ('preparing', 'running', 'paused', 'stopping') %} hidden{% endif %}{% if ex.copying %} disabled{% endif %}>Copy back</button>{% endif %}
-    {#- a launch goes as one, from the Runs page: never this job alone #}
-    {% if deletable %}<a class="small run-delete" href="{{ url_for('index', view='launch', delete=deletable, _anchor=deletable|replace(':', '-')) }}">Delete its launch…</a>{% endif %}
+    {#- a launch goes as one, from the Runs page: never this job alone; no #anchor, whose scroll would take focus from the dialog #}
+    {% if deletable %}<a class="small run-delete" href="{{ url_for('index', view='launch', delete=deletable) }}">Delete its launch…</a>{% endif %}
   </div>
   {# an agent's run failed with more to come: the question, and the answer #}
   <div class="execution-ask" id="execution-ask" {% if ex.state != 'paused' %}hidden{% endif %}>
@@ -54,7 +54,7 @@
   let since = 0, live = box.dataset.live === 'yes';
   // the stages, drawn as the template draws them: the same marks, times and units line. A step keeps
   // its element from one answer to the next, so its mark changes in place and the running one's beat goes on.
-  const secs = v => v < 59.995 ? v.toFixed(2) + 's' : (v / 60).toFixed(2) + 'm';
+  const secs = v => v < 59.995 ? v.toFixed(2) + 's' : (s => { const t=Math.round(s), m=Math.floor((t+30)/60), two=n=>String(n).padStart(2,'0'); return t<60 ? `${t}s` : t<3600 ? `${Math.floor(t/60)}m ${two(t%60)}s` : `${Math.floor(m/60)}h ${two(m%60)}m`; })(v);
   const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const stages = sp => {

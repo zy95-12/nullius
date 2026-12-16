@@ -626,6 +626,7 @@
    "dur",
    "message",
    "source",
+   "source_label",
    "step_id",
    "timestamp",
    "tool_calls"
@@ -643,6 +644,7 @@
    "n_steps",
    "n_tool_calls",
    "name_freq",
+   "setup",
    "steps",
    "token_series",
    "tools",

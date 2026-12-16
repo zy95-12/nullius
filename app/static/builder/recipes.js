@@ -11,10 +11,13 @@
     try { r = C.fromJSON(raw); } catch (e) { return {rows: [], benchmark, problems: [[C.STEP.runner, e.message]]}; }
     const out = C.isStandard(r) ? compiled || {review: [], errors: []} : {review: C.review(r), errors: C.validate(r).errors};
     const blocked = C.unsaidBlocker(r, out.errors);
-    return {rows: out.review, benchmark, problems: [...out.errors.map(e => [e.step, e.message]), ...(blocked ? [[C.STEP.model, blocked]] : [])]};
+    // a standard recipe's participants by name, as the builder's tiles say them; Info keeps the Review rows
+    const others = C.isStandard(r) ? C.standardOthers(r) : [];
+    const names = C.isStandard(r) ? C.chosenOf(r).map(k => (others.find(o => o.key === k) || {}).label || k).join(', ') : '';
+    return {rows: out.review, benchmark, names, problems: [...out.errors.map(e => [e.step, e.message]), ...(blocked ? [[C.STEP.model, blocked]] : [])]};
   }
   // A step's cell: the values of its review rows, in order; with none (a recipe its check stopped early), the benchmark it names.
-  const cell = (C, d, key) => d.rows.length ? d.rows.filter(([s]) => s === C.STEP[key]).map(([, , v]) => v).join(' · ') : key === 'benchmark' ? d.benchmark : '';
+  const cell = (C, d, key) => key === 'agent' && d.names ? d.names : d.rows.length ? d.rows.filter(([s]) => s === C.STEP[key]).map(([, , v]) => v).join(' · ') : key === 'benchmark' ? d.benchmark : '';
   const said = (C, problems) => problems.map(([s, m]) => C.STEPS[s] + ': ' + m).join('\n');
   // The first free name of a copy of `name`, among `taken`.
   function copyName(name, taken) {

@@ -147,8 +147,6 @@ class Scratch(unittest.TestCase):
         self.assertEqual(os.listdir(self.cwd), [], "the command wrote into the cwd")
 
 
-# ── cli.md ──────────────────────────────────────────────────────────────────
-
 class CommandLine(Scratch):
     def test_help_and_json_results_across_the_named_failure_kinds(self):
         """Human help and machine-readable results are tested, including empty
@@ -218,7 +216,7 @@ class CommandLine(Scratch):
         help_text = " ".join(out.stdout.split())
         for kind in ("no result", "spending cap", "ended by a Stop"):
             self.assertIn(kind, help_text)
-        self.assertIn("excludes scores and agent errors", help_text)
+        self.assertIn("excludes scores and execution errors", help_text)
         self.assertEqual(out.stderr, "")
         job = Path(self.tmp, "job")
         write_json(job / "config.json", {"job_name": "job", "runner": "standard",
@@ -320,8 +318,6 @@ class CommandLine(Scratch):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertNotIn(KEY, out.stdout)
 
-
-# ── task-sets.md ────────────────────────────────────────────────────────────
 
 class TaskSetCommands(Scratch):
     def test_help_and_refusals_of_the_task_set_commands(self):

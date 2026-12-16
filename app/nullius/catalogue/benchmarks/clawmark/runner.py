@@ -1,9 +1,10 @@
 """One task by ClawMark's own CLI, in a process the driver can stop.
 
-    runner.py COMPOSE_FILE [--nop] clawmark's arguments
+    runner.py COMPOSE_FILE [--nop | --agent] clawmark's arguments
 
 --nop: the null control, the upstream's orchestrator with an agent that does
-nothing. The unit's relay listens on this machine's loopback: a forwarder on
+nothing. --agent passes each stage to an external agent through the bridge;
+its tools call the upstream sandbox. The unit's relay listens on this machine's loopback: a forwarder on
 the Docker bridge's gateway makes it host.docker.internal for OpenClaw's
 container. Once stdin closes, the task is interrupted, so the upstream's own
 cleanup runs; what is left of its containers is then removed."""
@@ -93,6 +94,7 @@ def main():
     compose, args = sys.argv[1], sys.argv[2:]
     threading.Thread(target=_watch, args=(compose,), daemon=True).start()
     from clawmark import main as cli
+    bridge = None
     if args[:1] == ["--nop"]:
         args = args[1:]
         from clawmark.sandbox.base import ExecResult
@@ -102,6 +104,16 @@ def main():
                 return ExecResult(stdout="", stderr="", return_code=0)
 
         cli.Orchestrator = NoAgent
+    elif args[:1] == ["--agent"]:
+        args = args[1:]
+        from clawmark_bridge import Bridge
+        bridge = Bridge(os.environ["CLAWMARK_SOCKET"])
+
+        class ExternalAgent(cli.Orchestrator):
+            async def _send_to_agent(self, *, message, timeout_sec):
+                return await bridge.send(self.sandbox, message, timeout_sec)
+
+        cli.Orchestrator = ExternalAgent
     else:
         os.environ["ANTHROPIC_API_BASE"] = _reachable(os.environ["ANTHROPIC_API_BASE"])
     sys.argv = ["clawmark", *args]
@@ -110,6 +122,8 @@ def main():
     except KeyboardInterrupt:
         sys.exit(130)
     finally:
+        if bridge is not None:
+            bridge.close()
         _remove(compose)
 
 

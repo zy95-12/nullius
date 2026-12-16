@@ -1357,6 +1357,14 @@ class Unit:
         self.started.append(self.names["agent"])
         return argv, program_env(inside)
 
+    def remove_agent(self):
+        """The agent's container removed now, not at the unit's end: one whose ``docker run`` was
+        killed (an agent's CLI past its time, or stopped) runs on, still writing and calling."""
+        try:
+            _docker(["rm", "-f", self.names["agent"]], check=False, timeout=60)
+        except Unavailable:
+            pass
+
     def stop(self):
         """Remove the unit's containers and network, and the key's file if the
         relay has not read it; the relay's log is kept beside its record first."""

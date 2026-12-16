@@ -129,6 +129,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "The upstream's own agent (LLMAgent) as the run's model, in the upstream's own runner, user simulator and evaluator.",
       "providers": {
         "openrouter": "",

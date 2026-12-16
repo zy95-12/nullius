@@ -90,6 +90,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "model",
       "summary": "The upstream's runner, simple_evals.py, asks one of its own models each question alone, in one call with no tools, as its command with --model NAME --eval simpleqa does. The model's row of its table sets all it is asked with: the sampler, the model ID, the system message, the temperature, the output limit and the reasoning effort.\n\nThe upstream names no default model: without --model it runs every row. Nullius offers gpt-4.1 first, the model it grades with.\n\nThe same grader scores the reply.",
       "models": [
         "o3",

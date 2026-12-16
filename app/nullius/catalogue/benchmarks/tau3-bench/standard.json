@@ -137,6 +137,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "The upstream's batch runner runs its own LLMAgent at its defaults (temperature 0), using the run's model, exactly as tau2 run does.\n\nIt uses the upstream's Orchestrator, user simulator, evaluator and judge, with nothing from Nullius in the conversation.\n\nThis is the leaderboard's standard submission procedure, which ranks models.",
       "providers": {
         "openai": "",

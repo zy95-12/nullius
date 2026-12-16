@@ -2,7 +2,7 @@
   "schema": "nullius.capability/v1",
   "key": "mem0",
   "label": "Mem0",
-  "summary": "Mem0's memory layer: an LLM extracts facts from conversations, recalled by hybrid search, optionally reranked.",
+  "summary": "Mem0's memory layer: LLM-extracted facts, found by hybrid search.",
   "kind": "memory",
   "upstream": {
     "repository": "https://github.com/mem0ai/mem0",

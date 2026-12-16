@@ -67,12 +67,14 @@ class Reading(unittest.TestCase):
     def test_proof_changes_are_visible_to_the_next_operation(self):
         with definitions.reading():
             d = self.load()[0][0]
-        definitions.save(d, lambda work: work.update(offers=[], proven={}))
+        offers = d["offers"]
+        self.assertTrue(d["proven"])
+        definitions.save(d, lambda work: work.update(proven={}))
         with definitions.reading():
             changed = self.load()[0][0]
         self.assertTrue(d["start"])
-        self.assertEqual(changed["offers"], [])
         self.assertEqual(changed["proven"], {})
+        self.assertEqual(changed["offers"], offers)                  # what it can be given, whatever its kits scored
 
     def test_root_kind_and_version_selection_do_not_collide(self):
         other = self.root / "other"

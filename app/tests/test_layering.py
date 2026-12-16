@@ -9,7 +9,6 @@ import nullius
 
 class NoFlask(unittest.TestCase):
     def test_no_backend_module_imports_the_web_stack(self):
-        # Check the entire backend stays Flask-free so it works without the web stack.
         backend = pathlib.Path(nullius.__file__).parent
         offenders = {}
         modules = [m for m in sorted(backend.rglob("*.py")) if "__pycache__" not in m.parts]

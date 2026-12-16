@@ -138,11 +138,11 @@ class Consumers(unittest.TestCase):
         self.assertEqual(providers.available(KEYS), ["openrouter", "openai", "anthropic"])
 
     def test_an_anthropic_only_user_is_set_up(self):
-        self.assertTrue(onboarding.facts({"ANTHROPIC_API_KEY": "k"}, docker=lambda: False)["provider"])
-        self.assertTrue(onboarding.facts({"MODEL_GW": json.dumps({"base": "http://gw/v1"})}, docker=lambda: False)["provider"])
-        self.assertFalse(onboarding.facts({}, docker=lambda: False)["provider"])
-        self.assertFalse(onboarding.facts({"TYPESAFE_API_KEY": "k"}, docker=lambda: False)["provider"])     # the judge's, not a run's
-        self.assertTrue(onboarding.facts({"MODEL_API_URL": "http://box/v1"}, docker=lambda: False)["provider"])
+        self.assertTrue(onboarding.facts({"ANTHROPIC_API_KEY": "k"})["provider"])
+        self.assertTrue(onboarding.facts({"MODEL_GW": json.dumps({"base": "http://gw/v1"})})["provider"])
+        self.assertFalse(onboarding.facts({})["provider"])
+        self.assertFalse(onboarding.facts({"TYPESAFE_API_KEY": "k"})["provider"])     # the judge's, not a run's
+        self.assertTrue(onboarding.facts({"MODEL_API_URL": "http://box/v1"})["provider"])
 
 
 class Layers(unittest.TestCase):

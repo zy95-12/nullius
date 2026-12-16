@@ -64,6 +64,11 @@ class TwoAgentJobFolder(Folders):
         for v in self.views:
             self.assertEqual(self.client.get(f"/job/{v}").status_code, 200, v)
 
+    def test_the_folder_crumb_starts_with_a_link_to_runs(self):
+        html = self.client.get(f"/job/{FOLDER}").get_data(as_text=True)
+        crumb = re.search(r'<span class="crumb">(.*?)</span>', html, re.S).group(1)
+        self.assertTrue(crumb.lstrip(" /").startswith('<a href="/runs">Runs</a>'), crumb)
+
     def test_the_folder_name_lists_its_views(self):
         self.assertEqual(self.client.get(f"/job/{FOLDER}").status_code, 200)
         self.assertEqual(self.links(f"/job/{FOLDER}"), self.views)   # config order

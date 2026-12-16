@@ -2,7 +2,7 @@
 {% from '_page.html' import page_head %}
 {#- one form, two uses: `editing` is the key of the entry being changed, or none to add one #}
 {% block title %}{{ 'Edit ' ~ values.get('title', editing) if editing else 'Add a Harbor benchmark' }} · Nullius{% endblock %}
-{% block crumb %}/ <a href="{{ url_for('benchmarks_page') }}">benchmarks</a> / {% if editing %}<a href="{{ url_for('benchmark_page', key=editing) }}">{{ editing }}</a> / edit{% else %}add{% endif %}{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('benchmarks_page') }}">Benchmarks</a> / {% if editing %}<a href="{{ url_for('benchmark_page', key=editing) }}">{{ values.get('title') or editing }}</a> / edit{% else %}add{% endif %}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">{% endblock %}
 {% block body %}
 {% set v = values %}

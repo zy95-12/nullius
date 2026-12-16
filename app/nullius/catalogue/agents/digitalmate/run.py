@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -42,11 +42,14 @@ def require_container() -> None:
 
 
 @contextmanager
-def product(install: Path, *, port: int = 18092, project: Path | None = None, mcp_config: Path | None = None):
+def product(install: Path, *, port: int = 18092, project: Path | None = None, mcp_config: Path | None = None,
+            kept: Path | None = None):
     """One isolated service for this trial; yields its access token.
 
     ``project`` binds Hive's file tools to that folder and ``mcp_config`` gives Bees those MCP servers; both need
-    a product that has them (the fixed version), and nothing passes them for the release.
+    a product that has them (the fixed version), and nothing passes them for the release. ``kept``: a CLI
+    session's folder, whose state (Hive's conversation, the project binding) and token outlive the service, so
+    the session's next prompt starts it again on them.
     """
     source = install / "src"
     runtime = install / "runtime/bin/python"
@@ -59,10 +62,12 @@ def product(install: Path, *, port: int = 18092, project: Path | None = None, mc
     require_container()
 
     # Keep product state outside the benchmark workspace and isolated per trial.
-    with tempfile.TemporaryDirectory(prefix="digitalmate-", dir=Path.home()) as temporary:
+    with (nullcontext(kept) if kept is not None
+          else tempfile.TemporaryDirectory(prefix="digitalmate-", dir=Path.home())) as temporary:
         state = Path(temporary) / "state"
+        resumed = kept is not None and state.is_dir()
         env = dict(os.environ)
-        token = uuid.uuid4().hex
+        token = (kept / "token").read_text() if resumed else uuid.uuid4().hex
         env.update(
             DIGITALMATE_ACCESS_TOKEN=token,
             DIGITALMATE_CLIENT_AUTH="instance",
@@ -80,13 +85,16 @@ def product(install: Path, *, port: int = 18092, project: Path | None = None, mc
             env.pop(key, None)
         if mcp_config is not None:
             env["DIGITALMATE_HIVE_HOME_MCP_SERVERS"] = str(mcp_config)
-        if project is not None:
+        if project is not None and not resumed:
             # The product's own operator command binds the folder; state must not exist yet.
             subprocess.run([sys.executable, "-m", "dm_hive_tools.workspace",
                             "--state-dir", str(state), "--project-dir", str(project)],
                            env=env, stdin=subprocess.DEVNULL, stdout=sys.stderr, stderr=sys.stderr, check=True)
-        else:
+        elif not resumed:
             state.mkdir()
+        if kept is not None and not resumed:
+            with open(kept / "token", "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as handle:
+                handle.write(token)
         service = subprocess.Popen(
             [sys.executable, "-m", "server_engine.engine_cli", "serve", "--workspace", str(state),
              "--host", "127.0.0.1", "--port", str(port),
@@ -130,8 +138,54 @@ def product(install: Path, *, port: int = 18092, project: Path | None = None, mc
                 signal.signal(signum, handler)
 
 
-def run(install: Path, prompt: str) -> str:
-    with product(install) as token:
+# In the home: each kept CLI session's folder, and in "last" the name of the latest.
+SESSIONS = ".digitalmate-sessions"
+
+
+def kept_session(resume: bool) -> Path:
+    """A new folder for a CLI session, or with ``resume`` the one kept last."""
+    sessions = Path.home() / SESSIONS
+    if resume:
+        try:
+            return sessions / (sessions / "last").read_text().strip()
+        except FileNotFoundError:
+            raise RuntimeError("No DigitalMate session to resume") from None
+    name = uuid.uuid4().hex
+    (sessions / name).mkdir(mode=0o700, parents=True)
+    (sessions / "last").write_text(name)
+    return sessions / name
+
+
+def mcp_rows(path: Path) -> list[dict]:
+    """Nullius's ``{mcp}`` file (``{"mcpServers": {name: {command, args, env}}}``) as the product's rows."""
+    with open(path) as handle:
+        servers = json.load(handle).get("mcpServers") or {}
+    rows = []
+    for name, server in servers.items():
+        if (not isinstance(server, dict) or not isinstance(server.get("command"), str)
+                or not all(isinstance(word, str) for word in server.get("args") or [])
+                or not all(isinstance(value, str) for value in (server.get("env") or {}).values())):
+            raise ValueError("Only stdio MCP server configuration is supported")
+        rows.append({"name": name, "command": server["command"], "args": list(server.get("args") or []),
+                     "env": dict(server.get("env") or {})})
+    return rows
+
+
+def run(install: Path, prompt: str, *, project: Path | None = None, mcp: Path | None = None,
+        keep: bool = False, resume: bool = False) -> str:
+    """One prompt; ``project`` and ``mcp`` as a session's (the fixed version). With ``keep`` its session is kept
+    in the home, and ``resume`` gives the next prompt to the one kept last; a Bee's question still fails the turn."""
+    with ExitStack() as stack:
+        rows = mcp_rows(mcp) if mcp is not None else []
+        config = None
+        if rows:
+            # Outside the workspace, owner-only: the rows may carry the servers' own credentials.
+            folder = stack.enter_context(tempfile.TemporaryDirectory(prefix="digitalmate-mcp-", dir=Path.home()))
+            config = Path(folder) / "servers.json"
+            with open(config, "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as handle:
+                json.dump({"cwd": str(project or Path.cwd()), "servers": rows}, handle)
+        kept = kept_session(resume) if keep or resume else None
+        token = stack.enter_context(product(install, project=project, mcp_config=config, kept=kept))
         return submit_task(prompt, token)
 
 
@@ -159,6 +213,9 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=18092)
     parser.add_argument("--project", type=Path, help="bind Hive's file tools to this folder (fixed version)")
     parser.add_argument("--mcp-config", type=Path, help="MCP servers for Bees (fixed version)")
+    parser.add_argument("--mcp", type=Path, help="with a prompt: Nullius's {mcp} file, as --mcp-config")
+    parser.add_argument("--keep", action="store_true", help="with a prompt: keep its session in the home")
+    parser.add_argument("--resume", action="store_true", help="with a prompt: the next of the session kept last")
     parser.add_argument("prompt", nargs="?")
     args = parser.parse_args()
     try:
@@ -167,7 +224,8 @@ def main() -> int:
         else:
             if args.prompt is None:
                 parser.error("a prompt is required")
-            print(run(args.install.resolve(), args.prompt))
+            print(run(args.install.resolve(), args.prompt, project=args.project.absolute() if args.project else None,
+                      mcp=args.mcp, keep=args.keep, resume=args.resume))
         return 0
     except (RuntimeError, subprocess.SubprocessError, ValueError, OSError) as error:
         print("digitalmate-nullius: " + str(error), file=sys.stderr)

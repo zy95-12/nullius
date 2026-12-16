@@ -2,7 +2,7 @@
   "key": "webvoyager",
   "title": "WebVoyager",
   "category": "Web browsing",
-  "domain": "Questions answered on live public websites (Amazon, Apple, ArXiv, Booking, Google Flights and others), by clicking, typing and scrolling in a browser.",
+  "domain": "Questions answered on live public websites such as Amazon, ArXiv and Booking, in a browser.",
   "scoring": "Model judge",
   "harness": [
     "standard"
@@ -28,7 +28,9 @@
     "The paper's main results are judged by people, and its GPT-4V-judged rows by a retired model: no run here is marked comparable. The closest is Table 3's GPT-4o judged by GPT-4o.",
     "Chrome 119 has no Linux arm64 build, and the upstream's Selenium 4.15.2 finds browsers on x64 only: runs need a Linux x64 machine."
   ],
-  "limitations": [],
+  "limitations": [
+    "Your agent drives WebVoyager's browser through MCP: its observations, actions and 15-step limit, with the agent's own context and call limits."
+  ],
   "datasets": [
     {
       "key": "webvoyager",

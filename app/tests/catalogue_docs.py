@@ -47,7 +47,7 @@ SOURCES = {"official": "the authors", "adapter": "an adapter's author", "nullius
 RUNNERS = {"standard": "Nullius", "harbor": "Harbor"}         # the page order: Nullius first
 VERSION_NOTE = "- `key@version`: a revision of the definition and driver; a recipe pins one, the builder offers the default."
 VALUES = "Values, default in bold"
-LEGEND = "- " + YES + " proven by `cli conform`, " + NONE + " not proven."
+LEGEND = "- " + YES + " kit passed (`cli conform`), " + NO + " failed, " + NONE + " not run."
 MISSING = "- " + NO + ": the missing port, on hover."
 
 
@@ -162,13 +162,15 @@ def _licence(d: dict) -> str:
 
 
 def _driven(d: dict) -> str:
-    """ACP, naming the adapter when it is not the agent's own command; else a command."""
+    """ACP, naming the adapter when it is not the agent's own command; its CLI; or either."""
     start = d.get("start") or {}
     if "acp" not in start:
-        return "a command"
+        return "its CLI"
     program = os.path.basename(start["acp"][0]) if start["acp"] else ""
     own = program in ("", d.get("key"), "python", "python3", "node", "uv", "uvx", "npx")
-    return "ACP" if own else f"ACP via `{program}`"
+    adapter = (d.get("upstream") or {}).get("adapter")
+    via = f"ACP via `{program}`" + (f" ({adapter['license']})" if adapter else "")
+    return ("ACP" if own else via) + (" or its CLI" if "command" in start else "")
 
 
 def _from(d: dict) -> str:
@@ -180,8 +182,8 @@ def _from(d: dict) -> str:
                 "repository" if inst.get("project") or (d.get("upstream") or {}).get("repository") else "")
 
 
-def _offered(d: dict) -> list:
-    """The ports a version has proven, in the standard's order."""
+def _passed(d: dict) -> list:
+    """The ports whose kit a version has passed, in the standard's order."""
     proven = d.get("proven") or {}
     return [p for p in ports.PORTS if p in (d.get("offers") or []) and p in proven]
 
@@ -193,8 +195,6 @@ def _why(reasons: list) -> str:
         for m in re.finditer(r"needs (\S+?)(?: \(|,)", r):
             if m.group(1) not in missing:
                 missing.append(m.group(1))
-        for m in re.finditer(r"has not shown the (\S+) skill of (\S+)", r):
-            missing.append(f"the {m.group(1)} skill of {m.group(2)}")
     return "lacks " + ", ".join(f"`{m}`" if " " not in m else m for m in missing) if missing else "; ".join(reasons)
 
 
@@ -248,10 +248,16 @@ def _agent_ports() -> list:
 
 
 def _port_row(d: dict, port_list: list, skills: list, port: str) -> list:
-    """One row of a ports matrix: a mark per port, then per skill of `port`."""
-    offered = _offered(d)
+    """One row of a ports matrix: a mark per port, its kit's last score (a failed one's count on hover), then per
+    skill of `port`."""
+    offered = _passed(d)
     shown = set(definitions.skills_shown(port, (d.get("proven") or {}).get(port)))
-    return [*(_mark(YES if name in offered else UNTESTED if not p.get("kit") else NONE) for name, p in port_list),
+
+    def score(name, p):
+        r = definitions.kit_result(d, name) if p.get("kit") else None
+        return MARK[UNTESTED] if not p.get("kit") else MARK[NONE] if r is None else MARK[YES] if r["ok"] \
+            else _mark(NO, f"failed: {r.get('passed', '')} basic checks held")
+    return [*(score(name, p) for name, p in port_list),
             *(_mark((YES if sk in shown else NO) if port in offered else NONE) for sk in skills)]
 
 
@@ -269,20 +275,21 @@ def render_agents_index() -> str:
         rows.append([_link(a.get("label", ""), _page_of(a)), _chips(_ref(v) for v in versions), a.get("summary", ""),
                      _driven(a), _from(a), _licence(a) or "not stated"])
     out += [_table(["Agent", "Versions (bare key: the default)", "What it is", "Driven over", "From", "Licence"], rows), "",
-            "- ACP (`start.acp`) can prove task, workspace, tools, conversation and search; a command (`start.command` with `{prompt}`) task, workspace and search only."]
+            "- ACP takes every port; a CLI [fewer](../add-manually.md#another-agent); either way less what its code drops (`lacks`). "
+            "An agent with both runs either way (`--option way=cli`; by default ACP, or the CLI when only it fits), each scored apart."]
     if examples:
         out += ["- Examples, never offered for a run: "
                 + "; ".join(f"`{_ref(a)}` ({a.get('label')}: {a.get('summary')})" for a in examples)]
-    out += ["", "### Ports proven", ""]
+    out += ["", "### Kit scores", ""]
     agent_ports = _agent_ports()
-    out += [_table(["Port", "Label", "What it proves"], [[f"`{name}`", port["label"], port["summary"]] for name, port in agent_ports]), ""]
+    out += [_table(["Port", "Label", "What its kit checks"], [[f"`{name}`", port["label"], port["summary"]] for name, port in agent_ports]), ""]
     skills = list(definitions.port_skills("agent.tools/v1"))
     kitted = _kitted(agent_ports)
     groups = [("Agent", ["Agent"]), ("Ports", [port["label"] for _, port in kitted]), ("Tools, the skills of <code>agent.tools/v1</code>", skills)]
     rows = [[f'<a href="{_page_of(a)}"><code>{_ref(a)}</code></a>' if not a.get("example") else f"<code>{_ref(a)}</code>",
              *_port_row(a, kitted, skills, "agent.tools/v1")] for a in agents]
     untested = [port["label"] for _, port in agent_ports if not port.get("kit")]
-    out += [_grouped(groups, rows), "", LEGEND + " An agent that misses a skill still has the port."
+    out += [_grouped(groups, rows), "", LEGEND + " A missed skill never fails its kit."
             + ((f" {untested[0]} has no kit yet, so no agent is tested on it."
                 if len(untested) == 1 else
                 f" {', '.join(untested[:-1])} and {untested[-1]} have no kit yet, so no agent is tested on them.")
@@ -355,14 +362,14 @@ def render_features_index() -> str:
         seen.add(f["key"])
         versions = [x for x in real if x["key"] == f["key"]]
         rows.append([_link(f.get("label", ""), _page_of(f)), _chips(_ref(v) for v in versions), f.get("summary", ""),
-                     _chips(_offered(f)) or "none", _from(f) or "this repository", _licence(f) or "not stated"])
-    out += [_table(["Module", "Versions (bare key: the default)", "What it is", "Port proven", "From", "Licence"], rows), ""]
+                     _chips(_passed(f)) or "none", _from(f) or "this repository", _licence(f) or "not stated"])
+    out += [_table(["Module", "Versions (bare key: the default)", "What it is", "Kit passed", "From", "Licence"], rows), ""]
     if examples:
         out += ["- Examples, never offered for a run: "
                 + "; ".join(f"`{_ref(f)}` ({f.get('label')}: {f.get('summary')})" for f in examples), ""]
     out += ["### Ports", ""]
     feature_ports = _feature_ports()
-    out += [_table(["Port", "Label", "What it proves"], [[f"`{name}`", port["label"], port["summary"]] for name, port in feature_ports]), ""]
+    out += [_table(["Port", "Label", "What its kit checks"], [[f"`{name}`", port["label"], port["summary"]] for name, port in feature_ports]), ""]
     kitted = _kitted(feature_ports)
     rows = [[f'<a href="{_page_of(f)}"><code>{_ref(f)}</code></a>' if not f.get("example") else f"<code>{_ref(f)}</code>",
              *_port_row(f, kitted, [], "")] for f in modules]
@@ -467,9 +474,8 @@ def _setups(v: dict) -> str:
     fixed = definitions.paper_models(original) or v.get("simulator") or (v.get("score") or {}).get("judge")
     model_choice = ", ".join((["Like the paper"] if fixed else []) + (["Like the leaderboard"] if v.get("leaderboard") else []) + ["Any of your choice"])
     model_choice = " or ".join(model_choice.rsplit(", ", 1))
-    participant = original.get("reference_agent") or ("its own agents" if definitions.own_agents(v)
-                                                      else "Original memory" if v.get("family") == "module" else "No agent")
-    return f"Original · {participant} · {model_choice}"
+    participant = "its own agents" if definitions.own_agents(v) else definitions.setup_label(v, "original")
+    return f"{participant} · {model_choice}"
 
 
 def _standard_of(key: str):
@@ -510,7 +516,7 @@ def render_benchmarks_index() -> str:
                      ", ".join(_port_html(n) for n in d.get("needs") or []) or ("a Harbor agent" if not d else ""),
                      *(controls.get(c, MARK[NONE]) for c in definitions.CONTROLS),
                      MARK[YES], MARK[YES if pipeline else NONE], MARK[YES if your_model else NONE]])
-    out += [_grouped([("Benchmark", ["Benchmark"]), ("Needs, ports proven", ["Needs, ports proven"]),
+    out += [_grouped([("Benchmark", ["Benchmark"]), ("Needs", ["Needs"]),
                       ("Controls, written by", list(definitions.CONTROLS)),
                       ("Runs with, any model", ["your agent or Module", "as published", "as published, your model"])], rows), "",
             "- Nullius wrote a control where the upstream published none."
@@ -529,7 +535,7 @@ def render_benchmark_page(entry, cat, by_key: dict, versions: list) -> str:
     tasks = _tasks(entry, sets)
     facts = [("Key", f"<code>{entry.key}</code>"), ("Category", entry.category), ("Origin", _origin(entry)),
              ("Runs on", ", ".join(RUNNERS[h] for h in RUNNERS if h in entry.harness)), ("Tasks", str(tasks)), ("Paper", _html(_paper(entry)))]
-    out += [_facts(facts + ([("Needs, ports proven", ", ".join(_port_html(n) for n in d.get("needs") or []) or "nothing")] if d else [])), ""]
+    out += [_facts(facts + ([("Needs", ", ".join(_port_html(n) for n in d.get("needs") or []) or "nothing")] if d else [])), ""]
     out += ["## Datasets", ""]
     rows = [[x.title, f"`{x.key}`", x.tasks, _dataset_from(x, entry, std_def), x.verifier] for x in sets]
     out += [_table(["Dataset", "Key", "Tasks", "From", "Verifier"], rows) if rows else "None recorded.", ""]

@@ -2,8 +2,6 @@
 counted and capped as one that names its model in its body."""
 from __future__ import annotations
 
-import contextlib
-import io
 import json
 import os
 import pathlib
@@ -14,6 +12,7 @@ import unittest
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 from nullius.standard.calls import exchanges, ledger, relay
 
@@ -219,6 +218,7 @@ class GeminiTest(unittest.TestCase):
         for mode, kept in (("whole", True), ("text", False)):
             r = self.relay(model="gemini-run", exchanges=mode)
             self.post(r, "u1", "/models/gemini-asked:generateContent", body)
+            r.flush_exchanges()
             folder = os.path.join(r.dir, exchanges.FOLDER)
             (line,) = exchanges.lines(folder, "u1")
             self.assertEqual((line["path"], sorted(line["sent"])), ("/models/gemini-run:generateContent", ["contents", "tools"]))
@@ -244,11 +244,16 @@ class GeminiTest(unittest.TestCase):
         self.assertIsNone(relay.named("/models/gemini-2.5-flash"))                             # a model's description, no call
 
     def test_the_sidecar_takes_googles_key_header(self):
-        """A container run's relay is started with ``--key-header``: taken, it stops at the key file, which is not there."""
-        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as said:
-            self.assertEqual(relay.serve(["--base", self.base, "--record", tmp, "--key-file", os.path.join(tmp, "k"),
-                                          "--key-header", "x-goog-api-key"]), 2)
-        self.assertIn("cannot read --key-file", said.getvalue())
+        """A container run's relay is started with ``--key-header``: the relay it builds sends the key in that header."""
+        class Built(Exception):
+            pass
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(relay, "Relay", side_effect=Built) as made:
+            with open(os.path.join(tmp, "k"), "w") as f:
+                f.write("key")
+            with self.assertRaises(Built):
+                relay.serve(["--base", self.base, "--record", tmp, "--key-file", os.path.join(tmp, "k"),
+                             "--key-header", "x-goog-api-key"])
+        self.assertEqual(made.call_args.kwargs["key_header"], "x-goog-api-key")
 
 
 if __name__ == "__main__":

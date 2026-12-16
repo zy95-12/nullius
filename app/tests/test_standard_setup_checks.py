@@ -56,7 +56,8 @@ class SetupChecks(unittest.TestCase):
              mock.patch.object(container, "sweep") as sweep:
             with self.assertRaisesRegex(RuntimeError, "driver killed"):
                 r.start()
-        sweep.assert_called_with(r.name)     # a check container its killed driver left carries the job's label
+        # once as the name is taken, once more for a check container its killed driver left, by the job's label
+        self.assertEqual(sweep.call_args_list, [mock.call(r.name)] * 2)
 
     @mock.patch.object(container, "unusable", return_value="daemon unavailable")
     def test_no_docker_requires_consent_before_any_work(self, usable):

@@ -2,7 +2,7 @@
 
 # WebVoyager
 
-Questions answered on live public websites (Amazon, Apple, ArXiv, Booking, Google Flights and others), by clicking, typing and scrolling in a browser.
+Questions answered on live public websites such as Amazon, ArXiv and Booking, in a browser.
 
 <table>
 <tbody>
@@ -12,7 +12,7 @@ Questions answered on live public websites (Amazon, Apple, ArXiv, Booking, Googl
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>643</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2401.13919">WebVoyager: Building an End-to-End Web Agent with Large Multimodal Models</a>, arXiv · 2024</td></tr>
-<tr><th>Needs, ports proven</th><td>nothing</td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>tools/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -31,13 +31,13 @@ Questions answered on live public websites (Amazon, Apple, ArXiv, Booking, Googl
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `webvoyager` | Original · WebVoyager · Like the paper or Any of your choice | `observation` |
+| `webvoyager` | WebVoyager · Like the paper or Any of your choice | `observation` |
 
 ## Options
 
 | Option | Values, default in bold | What it sets | Setups |
 |---|---|---|---|
-| `observation` | **`screenshots` (Screenshots)**, `accessibility_tree` (Accessibility tree) | What the agent reads of each page. | `original`, `model` |
+| `observation` | **`screenshots` (Screenshots)**, `accessibility_tree` (Accessibility tree) | What the agent reads of each page. | `original`, `model`, `yours` |
 
 ## Good to know
 
@@ -60,6 +60,10 @@ Questions answered on live public websites (Amazon, Apple, ArXiv, Booking, Googl
 - The upstream's 90 GAIA web tasks are not offered: they are GAIA validation tasks with their answers, which GAIA's terms forbid resharing, and the paper does not say how it scored them.
 - The paper's main results are judged by people, and its GPT-4V-judged rows by a retired model: no run here is marked comparable. The closest is Table 3's GPT-4o judged by GPT-4o.
 - Chrome 119 has no Linux arm64 build, and the upstream's Selenium 4.15.2 finds browsers on x64 only: runs need a Linux x64 machine.
+
+## Nullius limitations
+
+- Your agent drives WebVoyager's browser through MCP: its observations, actions and 15-step limit, with the agent's own context and call limits.
 
 ## Cite
 

@@ -101,13 +101,13 @@ class Review(CompilerCase):
                       'process.stdout.write(JSON.stringify({errors:C.compile(r).errors,rows:C.review(r),every:C.review(e)}));')
         self.assertEqual(out['errors'], [])
         rows = {title: value for _, title, value in out['rows']}
-        self.assertEqual(rows['Benchmark'], 'Harbor / SWE-bench Verified')                # framework and benchmark
-        self.assertEqual(rows['Dataset'], 'local · /data/swe')                            # dataset / source
-        self.assertEqual(rows['Scope'], '12 tasks · 3 concurrent')                        # task scope and limits
-        self.assertEqual(rows['Agents'], 'Custom · my_agent:MyAgent, oracle')             # agent
+        self.assertEqual(rows['Benchmark'], 'Harbor / SWE-bench Verified')
+        self.assertEqual(rows['Dataset'], 'local · /data/swe')
+        self.assertEqual(rows['Scope'], '12 tasks · 3 concurrent')
+        self.assertEqual(rows['Setup'], 'Custom · my_agent:MyAgent, oracle')
         self.assertEqual(rows['Model'], 'openai/gpt-x')
-        self.assertEqual(rows['Where'], 'Bench host')                                     # execution location
-        self.assertEqual([t for _, t, _ in out['rows']], ['Benchmark', 'Runner', 'Harbor', 'Dataset', 'Agents', 'Model', 'Scope', 'Where'])
+        self.assertEqual(rows['Where'], 'Bench host')
+        self.assertEqual([t for _, t, _ in out['rows']], ['Benchmark', 'Runner', 'Harbor', 'Dataset', 'Setup', 'Model', 'Scope', 'Where'])
         self.assertEqual(rows['Runner'], 'Harbor')
         every = {title: value for _, title, value in out['every']}
         self.assertEqual((every['Scope'], every['Where']), ('every task (375 in this dataset) · 1 concurrent', 'This machine'))

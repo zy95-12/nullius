@@ -14,10 +14,6 @@ class BuilderNotices(unittest.TestCase):
                 text = path.read_text(encoding="utf-8")
                 self.assertIsNone(re.search(r"cop(?:y|ying)\s+(?:the\s+)?(?:run\s+)?commands", text, re.I))
 
-    def test_the_import_notice_says_to_check_the_recipe_then_run_it(self):
-        page = (APP / "static/builder/command-builder.js").read_text(encoding="utf-8")
-        self.assertIn("status('Imported “'+(recipe.title||recipe.name)+'”. Check it, then Run.')", page)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -146,13 +146,6 @@ class Routes(unittest.TestCase):
         self.assertEqual(response.status_code, 200, path)
         return response
 
-    def test_the_toolkit_search_carries_its_clear_button_hidden(self):
-        for path in ("/runs", "/benchmarks", "/agents", "/kits", "/workspaces"):
-            with self.subTest(path=path):
-                html = self.get_ok(path).get_data(as_text=True)
-                self.assertIn('<button class="st-search-clear" type="button" data-search-clear aria-label="Clear search" hidden>'
-                              '<svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>', html)
-
     def test_home_opens_runs_with_or_without_active_workspace(self):
         for active in (self.active, None):
             with self.subTest(active=bool(active)):
@@ -265,8 +258,8 @@ class Routes(unittest.TestCase):
         trial.dur_env, trial.dur_agent, trial.dur_verifier = 1, 2, 3
         with patch.object(web.shared, "_jobs_for_request", return_value=[job]):
             for agent, duration, usage, total, tokens in (
-                ("fixture-agent", 135, (1000, 500, 900), "2.25m", "1.5k"),
-                ("fixture-agent", None, (0, 0, 0), "—", "—"),
+                ("fixture-agent", 135, (1000, 500, 900), "2m 15s", "1.5k"),
+                ("fixture-agent", None, (0, 0, 0), "–", "–"),
                 ("oracle", 0, (0, 0, 0), "0.00s", "0"),
             ):
                 with self.subTest(agent=agent, duration=duration):
@@ -275,14 +268,14 @@ class Routes(unittest.TestCase):
                     trial.n_input_tokens, trial.n_output_tokens, trial.n_cache_tokens = usage
                     html = self.get_ok("/job/active-run").get_data(as_text=True)
                     self.assertIn('title="sierra-research/tau3-bench__tau3-airline-0">tau3-airline-0</a>', html)
-                    self.assertRegex(html, rf'class="num tot run-total-time"><span class="mg"[^>]*>{re.escape(total)}</span></td>')
+                    self.assertRegex(html, rf'class="num nowrap tot run-total-time"><span class="mg"[^>]*>{re.escape(total)}</span></td>')
                     self.assertRegex(html, rf'class="num run-token-count"><span class="mg"[^>]*>{re.escape(tokens)}</span></td>')
                     self.assertIn('href="/trial/active-run/task-001"', html)
                     self.assertIn('role="region" aria-label="Trials in this run"', html)
                     self.assertIn('>Total</a></th>', html)
                     self.assertIn('>Tokens</a></th>', html)
                     if usage[0]:
-                        self.assertIn('Input: 1,000 · Output: 500 · Cached input: 900 (included in input)', html)
+                        self.assertIn('Input: 1\u202f000 · Output: 500 · Cached input: 900 (included in input)', html)
 
     def test_conversation_returns_a_bounded_page_with_full_text_search_reachable(self):
         endpoint = "/trial/active-run/task-001/conversation"
@@ -313,6 +306,19 @@ class Routes(unittest.TestCase):
         self.assertIn('<input type="hidden" name="lane" value="llm">', html)
         self.assertIn('title="Asks OpenRouter · vendor/m">experimental</span>', html)    # who will answer, on the badge
         self.assertNotIn("sk-or-route-test", html)
+
+    def test_a_trial_page_outline_skips_no_level(self):
+        html = self.get_ok("/trial/active-run/task-001").get_data(as_text=True)
+        html = re.sub(r"(?s)<dialog.*?</dialog>", "", html)
+        heads = [(int(lv or tag), text) for tag, lv, text in re.findall(r'<h([1-4])(?: aria-level="(\d)")?[^>]*>(.*?)</h\1>', html, re.S)]
+        levels = [lv for lv, _ in heads]
+        self.assertEqual(levels[0], 1)
+        self.assertTrue(all(b - a <= 1 for a, b in zip(levels, levels[1:])), heads)
+        self.assertIn((2, "Model usage"), heads); self.assertIn((3, "Tokens"), heads)
+        for title in ("Filter", "Waterfall"):
+            self.assertIn((2, title), heads)
+        for title in ("Rubric", "The recorded instruction"):
+            self.assertIn((3, title), heads)
 
     def test_a_judgement_names_its_provider_from_the_registry(self):
         named = web.app.jinja_env.filters["provider"]

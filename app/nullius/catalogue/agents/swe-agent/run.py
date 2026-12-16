@@ -54,6 +54,9 @@ def main():
             # The pinned upstream recipe, with its own BASE_IMAGE build argument resolved.
             print(deployment.glibc_dockerfile.replace("ARG BASE_IMAGE", "ARG BASE_IMAGE=" + sys.argv[2], 1))
         return
+    # Stdout is the answer: SWE-agent's banner and log, and what it starts, go to stderr.
+    answer = os.fdopen(os.dup(1), "w")
+    os.dup2(2, 1)
     os.environ["PATH"] = os.environ.get("NULLIUS_TASK_PATH", os.environ["PATH"])
     if shutil.which("python") or config_path == "config/default.yaml":
         check_tool_python()
@@ -104,7 +107,12 @@ def main():
                                 'api_key': os.environ['NULLIUS_SWE_KEY']}
     config['problem_statement'] = {'type': 'text', 'text': sys.argv[2]}
     config['output_dir'] = str(Path.home() / 'swe-agent-output')
-    RunSingle.from_config(RunSingleConfig.model_validate(config)).run()
+    single = RunSingle.from_config(RunSingleConfig.model_validate(config))
+    single.run()
+    # RunSingle returns nothing; it saves its agent's submission as a SWE-bench prediction.
+    pred = single.output_dir / single.problem_statement.id / (single.problem_statement.id + '.pred')
+    with answer:
+        answer.write(json.loads(pred.read_text())['model_patch'] or '')
 
 
 if __name__ == '__main__':

@@ -1,14 +1,20 @@
-{#- The builder's Agent step grid (web/builder.py, new_run_agents): the benchmark's agents or Modules as pick
+{#- The builder's Setup step grid (web/builder.py, new_run_agents): the benchmark's agents or Modules as pick
     cards of the card toolkit (_cards.html), or its rows (`layout` 'table'), loaded by command-builder.js. -#}
-{% from '_cards.html' import cards %}
+{% from '_cards.html' import cards, grid %}
 {% set noun = 'agents' if kind == 'agent' else 'Modules' %}
 {#- the card's slots as the Agents page's (agents/standard.html): protocol and origin are filters and columns;
-    a benchmark's own agent names its source on the card. In a table, why not after the name, fit and proves off until asked; Origin and Fit menus
-    of their own, Fit on Can run it at first -#}
+    a benchmark's own agent names its source on the card. Structural mismatches are absent; kit scores remain visible. -#}
 {% set cols = [dict(key='icon', label='Logo', card='icon', table=false, class='std-mark small'), dict(key='title', label='Name', card='title', width='expand'),
                dict(key='alert', label='Why not', card='alert'), dict(key='protocol', label='Protocol', class='std-tag'),
                dict(key='origin', label='Origin', class='origin-tag', filter='dropdown', filter_icon='origin'),
+               dict(key='default', label='Default', card='badge', class='std-tag'),
                dict(key='ticks', label='Checks', card='badge', class='nb-tick'), dict(key='fit', label='Fit', filter='dropdown', filter_icon='puzzle', off=true),
                dict(key='from', label='From'), dict(key='benchmark', label='Benchmark', card='meta', table=false),
                dict(key='proves', label='Proves', class='std-tag', off=true)] %}
+{% if setups %}
+<div data-setup-picks>{{ grid(cols, setups) }}</div>
+{% endif %}
+{% if items %}
+<h3>{{ 'Agents' if kind == 'agent' else 'Modules' }}</h3>
 {{ cards('nb-agents', cols, items, search='Search ' ~ noun, choices=choices, empty='No ' ~ ('agent' if kind == 'agent' else 'Module') ~ ' matches.', noun=noun, layout=layout, default='cards', only={'fit': 'fit'}) }}
+{% endif %}

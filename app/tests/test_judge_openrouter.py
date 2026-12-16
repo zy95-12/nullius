@@ -98,6 +98,13 @@ class OpenRouterJudge(unittest.TestCase):
             post, _ = fake(status, {"error": {"message": "nope"}})
             with self.subTest(status), self.assertRaisesRegex(client.JudgeError, said):
                 client.ask("s", IDS, self.judge, post=post, sleep=lambda s: None)
+        why = "Invalid schema for function 'shell': array schema missing items."
+        for raw, reason in ((json.dumps({"error": {"message": why, "type": "invalid_request_error"}}, indent=2), why), ("x" * 400, "x" * 400)):
+            post, _ = fake(400, {"error": {"message": "Provider returned error", "code": 400, "metadata": {"raw": raw}}})
+            with self.assertRaises(client.JudgeError) as e:
+                client.ask("s", IDS, self.judge, post=post)
+            # the provider's reason OpenRouter nests beneath its message, JSON or text, within the cap
+            self.assertEqual(str(e.exception), "OpenRouter refused the request (400): " + ("Provider returned error: " + reason)[:300])
         with self.assertRaisesRegex(client.JudgeError, "needs a model"):
             client.ask("s", IDS, client.Judge("openrouter", "sk-or-1", "", "https://openrouter.ai/api/v1/chat/completions"))
 

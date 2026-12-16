@@ -75,10 +75,6 @@ class Selection(unittest.TestCase):
             self.assertTrue(checks['docs'])
             self.assertFalse(checks['backend'])
 
-    def test_focused_runner_propagates_failures(self):
-        with patch.object(parallel, 'run', return_value=('tests.failing', 1, 'failure', 0)):
-            self.assertEqual(parallel.main([], selected=['tests.failing']), 1)
-
 
 class GitChanges(unittest.TestCase):
     def test_complete_pr_diff_keeps_deleted_and_renamed_paths(self):

@@ -4,7 +4,7 @@
         --url http://127.0.0.1:5000 --out <dir> [--browser <chromium>] [--only <benchmark key>]
 
 Every benchmark the builder offers, on both runners, on every step that has a
-choice, light and dark; the Agent step again at phone width with every
+choice, light and dark; the Setup step again at phone width with every
 reference setup and the first agent or Module that fits chosen, each
 settings tab opened. Then the Benchmarks, Agents and Modules pages. Nothing
 is named here: the benchmarks are read from the page, so a new one is swept

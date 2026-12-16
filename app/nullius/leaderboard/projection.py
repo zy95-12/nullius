@@ -335,7 +335,7 @@ def _base(unchecked, axes, cohort, defined, listings, labels, suite, unsupported
     for benchmark, version in seen:
         own = labels.get(benchmark, none)
         warnings += [f"{benchmark} {labelling.FILE}: {p}" for p in own.problems]
-        n = sum(len(r.tasks) for r in own.unchecked(version))
+        n = len(own.unchecked(version))
         if n:
             warnings.append(f"{benchmark} {version}: {n} task labels not checked at this version")
         n = own.unchecked_copies(version)

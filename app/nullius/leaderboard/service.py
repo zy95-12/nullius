@@ -23,6 +23,9 @@ def catalogue():
     return definitions.load("agent", every=True)[0], definitions.load("benchmark", every=True)[0]
 
 
+NO_SUITE = "none"      # ``suite=none``: the whole board, not the suite chosen by default
+
+
 def selection(args) -> dict:
     """``board.build``'s inputs from a query string, the page's and the API's: ``?suite=KEY@VERSION&row=KEY&tasks=every&hide_axis=A&
     hide_version=BENCHMARK@VERSION&hide_run=ID&unchecked=include&never_run=show``. No ``row`` is every row; an empty
@@ -78,6 +81,7 @@ def weigh(read, *steps, **one) -> None:
 def document(jobs, *, workspace="", workspace_open=False, deferred=False, context=None, check=False, unchecked=None, suite=None, **chosen):
     """The Leaderboard's document under ``board.build``'s input contract; ``unchecked`` None is the setting's.
     ``suite``: ``KEY@VERSION``, or ``KEY`` for its default version; one the catalogue does not have is refused.
+    None: the suite version the workspace's runs ran last, if they record one the catalogue has; ``none``: no suite.
     ``suites``: those the workspace's runs record and the catalogue still has, to choose from, each ``{id, name}``;
     a damaged entry is left out, and said when asked for.
     ``deferred``: with the counts read late, only when the document's context is ``context``, given. ``check``:
@@ -85,6 +89,15 @@ def document(jobs, *, workspace="", workspace_open=False, deferred=False, contex
     agents, benchmarks = catalogue()
     loaded, damaged = suites.load()
     known = {f"{s['key']}@{s['version']}": s for s in loaded}
+    if suite is None:
+        ran = {}
+        for j in jobs:
+            ref = f"{j.suite.get('key')}@{j.suite.get('version')}" if j.suite else ""
+            if ref in known:
+                ran[ref] = max(ran.get(ref, 0.0), j.started_at.timestamp() if j.started_at else 0.0)
+        suite = max(sorted(ran), key=ran.get) if ran else None
+    if suite == NO_SUITE:
+        suite = None
     if suite:
         chosen["suite"] = known.get(suite) or next((s for s in loaded if s["ref"] == suite), None)
         if chosen["suite"] is None:

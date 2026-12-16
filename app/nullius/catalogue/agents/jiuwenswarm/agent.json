@@ -8,6 +8,25 @@
     "acp": [
       "{install}/.venv/bin/python",
       "{here}/agent.py"
+    ],
+    "command": [
+      "{install}/.venv/bin/python",
+      "{here}/agent.py",
+      "--cli",
+      "--mcp",
+      "{mcp}",
+      "--",
+      "{prompt}"
+    ],
+    "resume": [
+      "{install}/.venv/bin/python",
+      "{here}/agent.py",
+      "--cli",
+      "--mcp",
+      "{mcp}",
+      "--resume",
+      "--",
+      "{prompt}"
     ]
   },
   "model": {
@@ -50,40 +69,46 @@
   },
   "default": "0.2.8",
   "versions": {
-    "0.2.7": {
+    "0.2.10": {
+      "lacks": {"acp": ["agent.computer/v1"], "cli": ["agent.computer/v1"]},
       "upstream": {
         "repository": "https://github.com/openJiuwen-ai/jiuwenswarm",
-        "tested": "2aa7fea7e55fbe1edaae0d468ef666b088c76fa9",
-        "tested_date": "2026-10-10",
-        "package": "workswarm",
-        "license": "Apache-2.0"
-      },
-      "install": {
-        "python": "3.12",
-        "pip": [
-          "workswarm==0.2.7"
-        ]
-      }
-    },
-    "0.2.8": {
-      "upstream": {
-        "repository": "https://github.com/openJiuwen-ai/jiuwenswarm",
-        "tag": "v0.2.8",
-        "tested": "068f148b59e140a179e31c9fe58eed8ea1700c1e",
-        "tested_date": "2026-11-12",
+        "tag": "v0.2.10",
+        "tested": "29f8aa949dc18c83b4d9cd7ddd54fca8d85e202a",
         "package": "workswarm",
         "license": "Apache-2.0",
-        "core": "openjiuwen 0.1.20 at 79f6ec656f513dadc412aaafa13f60ecf7f0fc04, pinned in install"
+        "core": "openjiuwen 0.1.22 and openjiuwen-agent-gateway 0.1.1, pinned by upstream"
       },
       "install": {
         "python": "3.12",
         "pip": [
-          "workswarm==0.2.8",
-          "openjiuwen @ git+https://github.com/openJiuwen-ai/agent-core.git@79f6ec656f513dadc412aaafa13f60ecf7f0fc04"
+          "workswarm==0.2.10"
         ]
+      },
+      "options": {
+        "web_max_fetches": {
+          "label": "Page fetch limit",
+          "summary": "Pages fetched per invocation.",
+          "pattern": "(?:[1-9]|[1-9][0-9]|100)",
+          "default": "3"
+        }
+      },
+      "model": {
+        "apis": [
+          "chat"
+        ],
+        "env": {
+          "NULLIUS_BASE_URL": "{base_url}",
+          "NULLIUS_KEY": "{key}",
+          "NULLIUS_MODEL": "{model}",
+          "NULLIUS_REASONING": "{opt_reasoning_effort}",
+          "WEB_RESEARCH_MAX_FETCHES": "{opt_web_max_fetches}",
+          "NULLIUS_WEB_TOOLS": "{opt_web_tools}"
+        }
       }
     },
     "0.2.9": {
+      "lacks": {"acp": ["agent.computer/v1"], "cli": ["agent.computer/v1"]},
       "upstream": {
         "repository": "https://github.com/openJiuwen-ai/jiuwenswarm",
         "tag": "v0.2.9",
@@ -121,13 +146,40 @@
           "WEB_RESEARCH_MAX_FETCHES": "{opt_web_max_fetches}",
           "NULLIUS_WEB_TOOLS": "{opt_web_tools}"
         }
+      }
+    },
+    "0.2.8": {
+      "lacks": {"acp": ["agent.computer/v1"], "cli": ["agent.computer/v1"]},
+      "upstream": {
+        "repository": "https://github.com/openJiuwen-ai/jiuwenswarm",
+        "tag": "v0.2.8",
+        "tested": "068f148b59e140a179e31c9fe58eed8ea1700c1e",
+        "tested_date": "2026-11-12",
+        "package": "workswarm",
+        "license": "Apache-2.0",
+        "core": "openjiuwen 0.1.20 at 79f6ec656f513dadc412aaafa13f60ecf7f0fc04, pinned in install"
       },
-      "fidelity": {
-        "command": [
-          "{install}/.venv/bin/python",
-          "{here}/agent.py",
-          "--cli",
-          "{prompt}"
+      "install": {
+        "python": "3.12",
+        "pip": [
+          "workswarm==0.2.8",
+          "openjiuwen @ git+https://github.com/openJiuwen-ai/agent-core.git@79f6ec656f513dadc412aaafa13f60ecf7f0fc04"
+        ]
+      }
+    },
+    "0.2.7": {
+      "lacks": {"acp": ["agent.computer/v1"], "cli": ["agent.computer/v1"]},
+      "upstream": {
+        "repository": "https://github.com/openJiuwen-ai/jiuwenswarm",
+        "tested": "2aa7fea7e55fbe1edaae0d468ef666b088c76fa9",
+        "tested_date": "2026-10-10",
+        "package": "workswarm",
+        "license": "Apache-2.0"
+      },
+      "install": {
+        "python": "3.12",
+        "pip": [
+          "workswarm==0.2.7"
         ]
       }
     }

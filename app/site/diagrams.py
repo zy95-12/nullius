@@ -390,7 +390,7 @@ def builder_stages() -> Figure:
     f = Figure('builder-stages', 464, 520, 'The builder’s stages',
                'Eight stages in order, from the runner to the review, which runs the recipe here or on a '
                'host.')
-    names = ['Runner', 'Benchmark', 'Dataset', 'Agent', 'Model', 'Limits', 'Where', 'Review']
+    names = ['Benchmark', 'Runner', 'Dataset', 'Setup', 'Model', 'Limits', 'Where', 'Review']
     for i, name in enumerate(names):
         y = 24 + i * 56
         if i:

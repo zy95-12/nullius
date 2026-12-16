@@ -24,7 +24,8 @@
     "The agent's browser is the machine's Google Chrome when it has one in /usr/bin or /usr/local/bin, before the installed Chromium: the browser can differ between machines."
   ],
   "limitations": [
-    "The kimi and qwen agents, Kimi K2.5 and Qwen 3.5 Plus, two of the paper's three, do not run here: their addresses are fixed in the upstream's code, so Nullius cannot route their calls. Only Gemini 3 Flash's runs compare with the paper's."
+    "The kimi and qwen agents, Kimi K2.5 and Qwen 3.5 Plus, two of the paper's three, do not run here: their addresses are fixed in the upstream's code, so Nullius cannot route their calls. Only Gemini 3 Flash's runs compare with the paper's.",
+    "Agents get browser-use's browser tools without its step cap, model-powered extraction or fallback agent. Scores do not compare with the paper's."
   ],
   "datasets": [
     {

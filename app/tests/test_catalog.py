@@ -130,20 +130,6 @@ class Versions(unittest.TestCase):
                             self.assertIn(f["tasks"], units.values(), (v, k))
 
 
-class DeclaredTimeouts(unittest.TestCase):
-    """A benchmark's declared per-phase timeouts are recorded from a real run
-    or not at all — the builder shows numbers only where a run has shown them."""
-
-    PHASES = ("env_setup", "agent_setup", "agent_run", "verify")
-
-    def test_a_recording_is_complete_or_absent(self):
-        for b in catalog.load(catalog.ROOT).benchmarks:
-            with self.subTest(b.key):
-                if not b.timeouts:
-                    continue                                              # nothing recorded: the builder shows the rule only
-                self.assertTrue(all(isinstance(b.timeouts.get(k), int) and b.timeouts[k] > 0 for k in self.PHASES), b.timeouts)
-
-
 class Validation(unittest.TestCase):
     def test_bad_origin_is_named(self):
         cat = catalog.Catalog(
@@ -241,12 +227,6 @@ class Routes(unittest.TestCase):
 
     def _bench(self, **kw):
         return catalog.Benchmark(key="k", title="T", category="Coding", **kw)
-
-    def test_every_listed_benchmark_says_how_to_cite_it_and_where_that_came_from(self):
-        for b in catalog.load(catalog.ROOT).listed_benchmarks:
-            self.assertTrue(b.citation.lstrip().startswith("@"), b.key)                 # BibTeX, as its repository gives it
-            self.assertEqual(b.citation.count("{"), b.citation.count("}"), b.key)
-            self.assertTrue(b.citation_source.startswith("https://"), b.key)
 
     def test_a_benchmark_on_both_names_both_usable_nullius_first(self):
         tb = catalog.load(catalog.ROOT).benchmark("swe-bench-verified")

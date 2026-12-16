@@ -238,8 +238,10 @@ def submit_task(prompt: str, token: str, *, timeout: float = 600,
     if conversation is not None:
         conversation.waiting = None
     try:
+        # No keepalive: the product's loop can stall past a ping's 20 s on first-use imports under load, and the
+        # deadline already bounds the wait on this loopback connection.
         with connect(url, additional_headers={"Authorization": "Bearer " + token},
-                     open_timeout=min(30, timeout), close_timeout=5,
+                     open_timeout=min(30, timeout), close_timeout=5, ping_interval=None,
                      max_size=32 * 1024 * 1024, proxy=None) as socket:
             gateway = Gateway(socket, deadline)
             try:

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from '_page.html' import page_head %}
 {% block title %}{{ artifact.label }} · Nullius{% endblock %}
-{% block crumb %}/ runs / {{ job.job_id }} / {{ trial.task_base }} / artifacts{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('index') }}">Runs</a> / <a href="{{ url_for('job', job_id=job.job_id, workspace=request.args.get('workspace')) }}">{{ job.job_id }}</a> / <a href="{{ url_for('trial', job_id=job.job_id, trial_name=trial.trial_name, workspace=request.args.get('workspace')) }}">{{ trial.task_base }}</a> / artifacts{% endblock %}
 {% block body %}
 {% set download = url_for('artifact_download', job_id=job.job_id, trial_name=trial.trial_name, key=artifact.key, workspace=request.args.get('workspace')) %}
 <p><a class="btn ghost sm" href="{{ url_for('trial', job_id=job.job_id, trial_name=trial.trial_name, tab='artifacts', workspace=request.args.get('workspace')) }}"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"/></svg> Artifacts</a></p>

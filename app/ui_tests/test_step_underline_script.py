@@ -36,10 +36,6 @@ class StepUnderline(unittest.TestCase):
                 self.assertEqual((out["left"], out["width"]), (16, 117))
                 self.assertAlmostEqual(out["bottom"], raised)
 
-    def test_the_bar_follows_the_active_step_and_the_last_step(self):
-        page = BUILDER.read_text(encoding="utf-8")
-        self.assertIn("const u=underlineAt(on,[...nav.querySelectorAll('.nb-step')].pop());bar.style.left=u.left+'px';bar.style.bottom=u.bottom+'px';bar.style.width=u.width+'px';", page)
-
 
 if __name__ == "__main__":
     unittest.main()

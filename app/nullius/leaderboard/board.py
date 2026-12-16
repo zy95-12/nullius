@@ -7,16 +7,21 @@ on shared tasks; None is every row with an evaluated task, and an unknown key is
 leaves Overall. ``unchecked``: ``labels.UNCHECKED``. ``never_run``: ``NEVER_RUN``, whether a catalogue agent with no run
 here is a row; hidden by default, as the charts draw only agents with runs.
 ``about``: each shown axis's definition.
+A row is an agent, its version and its model, which its name ends with. The provider, options and where its runs ran
+never split it: of its runs of one benchmark version, the most recent counts (``projection.select``).
 
 ``suite``: one version of a suite (``runner.suites``). The board is then that suite's: the tasks of its list alone,
-whichever run evaluated them; every other rule is the board's own. There alone, a judge or a simulator on a provider
-of its own is no other row (a suite run names one for the members that call it alone). Each row with a run holds
+whichever run evaluated them; every other rule is the board's own. Each row with a run holds
 ``suite``: its rates over the suite's every task, the members its runs record as unsupported for it (``unsupported``,
 those run by their own procedure among them) and the tasks it did not measure counted as misses, beside its
 ``adjusted`` rates over the tasks it fits (``projection``). Its Suite Resolved ranks the rows in either view (``rank``) and
 orders them; the axes and Overall compare as anywhere, unranked.
+Benchmark-owned setup rows show their evaluated tasks but have no Suite line or suite rank: they do not record
+which other members their procedure supports.
 
 A row is ranked in the shared view alone, by its family's Overall Resolved: asked for ``every``, no row has a rank.
+``ranked``: how many rows have a rank, by family. ``field``: each shown axis's average and best over the rows the view
+scores (``_field``), and each row's ``against`` it.
 Runs set aside are said once per benchmark
 version.
 """
@@ -33,6 +38,7 @@ from . import labels as labelling, projection, weighting, weights
 
 TASKS = ("shared", "every")
 NEVER_RUN = ("hide", "show")
+MEASURES = ("resolved", "mean_score")
 
 
 def _tasks(suite, benchmarks) -> dict:
@@ -91,19 +97,19 @@ def _why(suite, benchmarks, runs, bench) -> str:
 
 
 def row_identity(job):
+    """A run's row: its agent, version and model. A procedure is its benchmark's setup, and Model only is its model."""
     identity = job.identity
-    # a run names its agent as the user chose it: "codex", or "codex@2.2.2" for a version of it
+    model = identity.get("model", job.model_name)
+    # a run names its agent as the user chose it: "codex", or "codex@0.160.1" for a version of it
     agent, version = definitions.split(identity.get("agent", job.agent_name))
-    # which tasks, how many at a time, the whole run's spending cap and retries after an infrastructure
-    # failure change coverage, never how a task is done
-    limits = {k: v for k, v in identity.get("limits", {}).items()
-              if k not in ("repeat", "n_tasks", "task_names", "sample", "seed", "concurrency", "max_usd", "retries")}
-    return {"agent": agent, "version": version or identity.get("agent_version", job.agent_version),
-            "model": identity.get("model", job.model_name), "effort": job.reasoning_effort,
-            "provider": identity.get("provider"), "options": identity.get("agent_options"),
-            "backend": identity.get("backend") or job.launch.get("environment"), "limits": limits,
-            # a judge or user simulator on a provider of its own is another row; a run without one keeps its key
-            **({"role_providers": identity["role_providers"]} if identity.get("role_providers") else {})}
+    setup = identity.get("setup") or {}
+    # Older records do not say what answered; they stay outside the board rather than becoming pipelines on upgrade.
+    if setup.get("answerer") == "model" and agent in ("original", "model"):
+        return {"agent": "setup:model", "version": "", "model": model}
+    if setup.get("answerer") in ("agent", "pipeline") and agent in ("original", "model"):
+        agent = "setup:" + setup["answerer"] + ":" + identity.get("benchmark", "unknown") + (":" + setup["agent"] if setup.get("agent") else "")
+        return {"agent": agent, "version": identity.get("benchmark_version", ""), "model": model}
+    return {"agent": agent, "version": version or identity.get("agent_version", job.agent_version), "model": model}
 
 
 def key_for(identity):
@@ -130,15 +136,38 @@ def _pass3(estimate, name):
             for b in estimate["benchmarks"] if reads(b["pass_k"])]
 
 
+def _field(rows, tasks, shown_by) -> dict:
+    """Each shown axis's average and best over the rows the view scores, in either measure; a search or a filter
+    leaves them. Each row's ``against``: by family and measure, its best and weakest axis against that average, the
+    first of a tie for the best and the last for the weakest, in the family's order; None without a score."""
+    measured = lambda r, axis, m: ((r[tasks] or {}).get("axes", {}).get(axis) or {}).get(m)
+    field = {}
+    for axis in (a for names in shown_by.values() for a in names):
+        values = {m: [v for v in (measured(r, axis, m) for r in rows) if v is not None] for m in MEASURES}
+        field[axis] = {m: {"average": sum(v) / len(v) if v else None, "best": max(v, default=None)} for m, v in values.items()}
+    for r in rows:
+        r["against"] = {}
+        for family, names in shown_by.items():
+            r["against"][family] = {}
+            for m in MEASURES:
+                d = sorted(({"axis": a, "difference": measured(r, a, m) - field[a][m]["average"]} for a in names if measured(r, a, m) is not None),
+                           key=lambda x: -x["difference"])
+                r["against"][family][m] = {"best": d[0] if d else None, "weakest": d[-1] if d else None}
+    return field
+
+
 def _rows(jobs, agents, suite=None, never_run="hide"):
     """The agents ranked, and each row's runs and identity by its key: a catalogue agent never run is a row too when
     ``never_run`` is ``show``. ``suite``: its board's rows (the module's docstring)."""
     agents = [a for a in agents if not a.get("example") and a["key"] not in ("nop", "oracle")]
     agents_by = {a["key"]: a for a in agents}
+    # a name a version had before (its ``was``) is that version: one row
+    renamed = {(a["key"], w): a.get("_version", "") for a in agents for w in a.get("was") or []}
     grouped, identities = {}, {}
     for job in jobs:
-        identity = {k: v for k, v in row_identity(job).items() if not suite or k != "role_providers"}
-        if not projection.eligible(job) or identity["agent"] not in agents_by:
+        identity = row_identity(job)
+        identity["version"] = renamed.get((identity["agent"], identity["version"]), identity["version"])
+        if not projection.eligible(job) or (identity["agent"] not in agents_by and not identity["agent"].startswith("setup:")):
             continue
         key = key_for(identity)
         grouped.setdefault(key, []).append(job)
@@ -224,18 +253,28 @@ def build(jobs, agents, benchmarks, labels, *, rows=None, tasks="shared", hide_a
     out, aside = [], {}
     for key, runs in grouped.items():
         identity, projected = identities[key], got["rows"][key]
-        agent = agents_by[identity["agent"]]
+        agent = agents_by.get(identity["agent"]) or {"label": runs[0].agent_label}
         matching = next((a for a in agents if a["key"] == identity["agent"] and a.get("_version", "") == identity["version"]), None)
-        row = {"key": key, "agent": identity["agent"], "name": agent["label"], "company": agent.get("company", ""),
-               "version": identity["version"], "version_label": definitions.version_label(matching) if matching else identity["version"],
+        title = agent["label"]
+        version_label = definitions.version_label(matching) if matching else identity["version"]
+        if identity["agent"].startswith("setup:") and identity["agent"] != "setup:model":
+            benchmark = runs[0].identity.get("benchmark", "unknown")
+            title = f"{titles.get(benchmark, benchmark)} · {title}"
+            version_label = names.get((benchmark, identity["version"]), ("", ""))[1] or identity["version"][:7]
+        title = " · ".join(filter(None, (title, identity.get("model"))))
+        row = {"key": key, "agent": identity["agent"], "name": title, "company": agent.get("company", ""),
+               "version": identity["version"], "version_label": version_label,
                "identity": identity, "has_runs": bool(runs), "runs": projected["runs"], "evaluated": projected["evaluated"], "rank": {},
                # a run set aside is said once for its benchmark version, below
                "warnings": [w for w in projected["warnings"] if ": set aside, " not in w],
                "coverage": projected["coverage"], "shared": projected["shared"], "every": projected["every"],
-               # a row with no run has no Suite line: a catalogue agent never run, as on any board
+               # A procedure has no suite-wide support record; only its evaluated tasks are scored.
+               # A catalogue agent never run has no Suite line either.
                "suite": dict(projected["suite"], benchmarks=[dict(b, name=name(b["benchmark"], b["version"]), why=_why(suite, benchmarks, runs, b))
                                                              for b in projected["suite"]["benchmarks"]])
-                        if projected["suite"] and runs else None}
+                        if projected["suite"] and runs and not identity["agent"].startswith("setup:") else None}
+        if suite and identity["agent"].startswith("setup:"):
+            row["warnings"].append("This setup is shown on its evaluated tasks and is not ranked over the suite.")
         for view in TASKS:
             if row[view]:
                 row[view]["metrics"] = {family: _metrics(ts) for family, ts in trials[key][view].items()}
@@ -258,23 +297,24 @@ def build(jobs, agents, benchmarks, labels, *, rows=None, tasks="shared", hide_a
         ranks = weights.competition([r for r in out if r["suite"]], lambda r: r["suite"]["resolved"])
         for row in out:
             row["rank"] = dict.fromkeys(labelling.FAMILIES, ranks.get(row["key"]))
+    field = _field(out, tasks, shown_by)
     out.sort(key=lambda r: (r["rank"]["capabilities"] is None, r["rank"]["capabilities"] or 0, not r["evaluated"], r["name"], r["key"]))
     compared = next((r["shared"] for r in out if r["shared"]), None)
-    recorded = sorted({(at(j), j.job_id, key, j.dataset) for key, runs in grouped.items() for j in runs if all(at(j))})
+    recorded = sorted({(at(j), j.job_id, key, j.dataset, j.identity.get("model", j.model_name) or "") for key, runs in grouped.items() for j in runs if all(at(j))})
     counted = {id for r in out for id in r["runs"]}
     ref = f"{suite['key']}@{suite['version']}" if suite else ""
     return {"rows": out, "tasks": tasks, "suite": ref, "never_run": never_run, "unchecked": got["unchecked"], "cohort": got["cohort"],
             "axes": shown, "hidden": [a for a in labelling.AXES if a not in shown], "function": function, "weights": matrix,
             "about": {a: {"definition": labelling.DEFINITIONS[a]} for a in shown},
-            **shown_by,
+            **shown_by, "field": field, "ranked": {family: sum(r["rank"][family] is not None for r in out) for family in labelling.FAMILIES},
             "n": got["n"], "n_overall": {family: compared["overall"][family]["n"] if compared else 0 for family in labelling.FAMILIES},
             "warnings": got["warnings"] + [f"{name(*version)}: {len(ids)} {'run' if len(ids) == 1 else 'runs'} set aside. Hide a run to count another."
                                            for version, ids in sorted(aside.items())],
             "set_aside": [{"benchmark": b, "version": v, "runs": sorted(ids)} for (b, v), ids in sorted(aside.items())],
             "versions": [{"id": "@".join(version), "name": name(*version), "hidden": "@".join(version) in hide_versions}
                          for version in sorted({version for version, *_ in recorded})],
-            "runs": [{"id": id, "row": key, "benchmark": name(*version), "version": "@".join(version), "dataset": dataset,
-                      "hidden": id in hide_runs, "counts": id in counted} for version, id, key, dataset in recorded],
+            "runs": [{"id": id, "row": key, "benchmark": name(*version), "version": "@".join(version), "dataset": dataset, "model": model,
+                      "hidden": id in hide_runs, "counts": id in counted} for version, id, key, dataset, model in recorded],
             "selected": out[0]["key"] if out else None,
             "empty": "No workspace open" if not workspace_open else f"No scored runs{' of ' + ref if ref else ''} in this workspace" if not any(r["has_runs"] for r in out)
                      else "" if any(r["every"]["overall"][family]["n"] for r in out for family in labelling.FAMILIES) else "No labelled task in the runs shown"}

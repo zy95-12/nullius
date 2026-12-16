@@ -64,6 +64,16 @@ def state_of(qid: str) -> str:
     return QUESTIONS[qid]["state"]
 
 
+def label_of(qid: str) -> str:
+    """A question's name, as pages show it: its ``label``, else its id in words."""
+    return QUESTIONS[qid].get("label") or qid.replace("_", " ")
+
+
+def choice_label(value: str) -> str:
+    """A choice's name, as pages show it: its value in words."""
+    return value.replace("_", " ").capitalize()
+
+
 register("trial", {
     "task_completed": {
         "label": 'Task completion', "blurb": 'Likelihood the task was completed',

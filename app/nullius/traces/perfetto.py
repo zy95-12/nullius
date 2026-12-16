@@ -45,7 +45,7 @@ def trace_bytes(trace) -> bytes:
     for i in range(len(lanes)):
         packets.append(_packet(track_descriptor=_message(
             _varint_field(1, _ROOT_UUID + 1 + i),
-            _bytes_field(2, ("Agent" if i == 0 else "Parallel").encode()),
+            _bytes_field(2, ("Execution" if i == 0 else "Parallel").encode()),
             _varint_field(5, _ROOT_UUID))))
     for ts, _, _, lane, kind, name in events:
         fields = [_varint_field(9, kind), _varint_field(11, _ROOT_UUID + 1 + lane)]

@@ -2,7 +2,7 @@
 {% extends "base.html" %}
 {% from '_page.html' import page_head %}
 {% block title %}Recipes · Nullius{% endblock %}
-{% block crumb %}/ recipes{% endblock %}
+{% block crumb %}/ Recipes{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='runs/launches.css') }}">{# its dialog #}
 <link rel="stylesheet" href="{{ url_for('static', filename='builder/recipes.css') }}">
@@ -18,13 +18,13 @@
 
 {% if recipes %}
 {#- a column per step of the run builder, 01 to 07, by its key in command-builder-core.js (STEP) #}
-{% set cols = [dict(key='name', label='Name', sticky=true, menu=false, width='expand'), dict(key='benchmark', label='Benchmark'), dict(key='runner', label='Runner'),
-               dict(key='dataset', label='Dataset'), dict(key='agent', label='Agent'), dict(key='model', label='Model'), dict(key='limits', label='Limits'),
-               dict(key='where', label='Where'), dict(key='saved', label='Saved', type='num', align='left'), dict(key='actions', label='Actions', blank=true)] %}
-{% call(x, c) table('recipes', cols, recipes, recipe_tr, search='Search by name, benchmark or agent', columns=true, empty='No recipe matches.', noun='recipes') %}
+{% set cols = [dict(key='name', label='Name', sticky=true, menu=false, width='expand'), dict(key='benchmark', label='Benchmark'), dict(key='runner', label='Runner', off=true),
+               dict(key='dataset', label='Dataset'), dict(key='agent', label='Setup'), dict(key='model', label='Model'), dict(key='limits', label='Limits', off=true),
+               dict(key='where', label='Where', off=true), dict(key='saved', label='Saved', type='num', align='left', off=true), dict(key='actions', label='Actions', blank=true)] %}
+{% call(x, c) table('recipes', cols, recipes, recipe_tr, search='Search by name, benchmark or setup', columns=true, empty='No recipe matches.', noun='recipes') %}
   {%- if c.key == 'name' %}{% call cell(c, sort=x.name) %}<span class="rcp-name">{{ x.name }}</span>
     <span class="rcp-warn" hidden><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg>Cannot run here</span>{% endcall %}
-  {%- elif c.key == 'saved' %}{% call cell(c, sort=x.saved[:19]|replace('-', '')|replace(':', '')|replace('T', ''), class='mono faint nowrap') %}{{ x.saved[:16]|replace('T', ' ') }}{% endcall %}
+  {%- elif c.key == 'saved' %}{% call cell(c, sort=x.saved[:19]|replace('-', '')|replace(':', '')|replace('T', ''), class='mono faint nowrap') %}{{ x.saved|when }}{% endcall %}
   {%- elif c.key == 'actions' %}{% call cell(c, class='acts-col') %}
     <a class="icon-btn" href="{{ url_for('new_run', saved=x.id) }}" aria-label="Open {{ x.name }} in the run builder" title="Open in the run builder"><svg class="ic"><use href="#i-newrun"/></svg></a>
     <button type="button" class="icon-btn" data-act="info" aria-haspopup="dialog" aria-label="Info: {{ x.name }}" title="Info"><svg class="ic"><use href="#i-info"/></svg></button>

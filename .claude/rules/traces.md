@@ -13,7 +13,7 @@ Four things about a rendered trace are load-bearing:
 - **The axis is the instrumented window, not the run.** It is derived from the
   spans, so it fills the width no matter how little was captured — which is why
   a coverage gauge comes first.
-- **`totals.wall_ns` is the agent's own window, not the trial total.** The trial
+- **`totals.wall_ns` is the execution window, not the trial total.** The trial
   also carries image pull, setup and the verifier; the phase bar covers those.
 
 ### Filtering a trace

@@ -2,7 +2,7 @@
 
 # Mem0
 
-Mem0's memory layer: an LLM extracts facts from conversations, recalled by hybrid search, optionally reranked.
+Mem0's memory layer: LLM-extracted facts, found by hybrid search.
 
 <table>
 <tbody>

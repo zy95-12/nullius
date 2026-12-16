@@ -23,7 +23,7 @@ nullius standard rerun JOB_DIR (--unit ID ... | --units FILE | --unfinished | --
 | --- | --- |
 | A try | The trial's folder is kept as `retried/<trial>.try-N`; the new result takes its place. |
 | A task never begun | Runs as its first try, under the name the run gave it. |
-| The settings | The job's own `config.json` and, on a host, the job's copy of the catalogue. |
+| The settings | The job's own `config.json` and, on a host, the current definitions, the run's proofs kept. |
 | Refused | No task, an id never planned, a running job, another version, a folder's wheel built again, no cap left, or an earlier run's spend unknown: run again once the ledger it names can be read. |
 | A merged job | Runs again in place; `--unfinished` is refused, since it keeps no plan; with a shard's spend unknown, run in that shard's job. |
 | A definition changed | Runs, and says whose: the benchmark's or the participant's definition folder, its `standard.definitions` digest, changed since the job ran. The re-run's record keeps it (`definitions_changed`), and the job page's *Run later* says it. A job without the digest says nothing. |

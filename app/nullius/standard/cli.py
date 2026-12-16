@@ -38,17 +38,17 @@ and calls no model - only a judged benchmark's judge - so it asks for neither.
 leaks, and writes what passed into its ``proven`` (``standard/proofs/prove.py``).
 
 A benchmark, an agent or a Module is named by its key (its default
-version) or ``key@version``. ``list`` shows every definition - each version - and which
-pairs fit; ``check`` checks the
+version) or ``key@version``. ``list`` shows every definition - each version, its kits'
+scores - and which pairs fit; ``check`` checks the
 definitions (or one file); ``new`` writes a definition to fill in, or a new
 version of an agent or a Module (``new version``: the default's pins, with
-the version replaced, and nothing proven); ``fit`` says, for one benchmark, what can run it and
-why the rest cannot; ``conform`` runs the kits and writes what passed into
-``proofs.json`` - the port, and each skill of its kit shown or not (``--attempts K``:
-each check K times, held by a majority); ``run`` runs a benchmark into a job under ``--jobs`` (``jobs_standard/``),
+the version replaced, and nothing proven); ``fit`` says, for one benchmark, what can run it, with
+its kits' scores, and why the rest cannot; ``conform`` runs the kits and writes each one's score into
+``proofs.json`` - passed or failed, and each skill of its kit shown or not (``--attempts K``:
+each check K times, held by a majority); a score never decides what runs; ``run`` runs a benchmark into a job under ``--jobs`` (``jobs_standard/``),
 or a suite, a run of each member one after the other (``_run_suite``);
 ``fidelity`` drives an agent over
-ACP and through its own command, compares the requests its model was sent, and
+ACP and through its CLI, compares the requests its model was sent, and
 writes the verdict into ``proofs.json`` (``standard/proofs/fidelity.py``); ``replay`` sends one
 recorded call of a trial again K times under a spending cap, as it was or changed, and
 counts the answers (``standard/runner/replay.py``); ``study`` does it for calls of several trials under named arms of
@@ -187,21 +187,27 @@ def licences(bench: dict, env=os.environ, from_run: bool = False):
     return run.Licences.handed(bench, secrets.unpack(line), spill), spill
 
 
-def older(d: dict, ports_=None) -> list:
-    """``agent.tools/v1 proven on kit v1; kit v2 is current``, for each port
-    ``d`` offers (of ``ports_``, when given) on a proof older than its kit."""
-    proven = d.get("proven") or {}
-    out = [(p, definitions.older_kit(p, proven.get(p))) for p in d.get("offers") or [] if ports_ is None or p in ports_]
-    return [f"{p} {note}" for p, note in out if note]
+def scores(d: dict, ports_=None) -> str:
+    """``kits agent.task/v1 3/3, agent.search/v1 2/3 failed, agent.computer/v1 not run``: each port ``d`` offers (of
+    ``ports_``, when given) that has a kit, with its kit's last score and why it is worth running again
+    (``definitions.recheck``); "" for none. A score never decides what it can run."""
+    out = []
+    for p in d.get("offers") or []:
+        if (ports_ is None or p in ports_) and ports.PORTS[p]["kit"]:
+            r = definitions.kit_result(d, p)
+            note = definitions.recheck(d, p, r)
+            out.append(f"{p} " + ("not run" if r is None else str(r.get("passed", "")) + ("" if r["ok"] else " failed"))
+                       + (f" ({note})" if note else ""))
+    return "kits " + ", ".join(out) if out else ""
 
 
 def skills(d: dict, ports_=None) -> list:
     """``agent.tools/v1 skills: decoys ✗ · chain ✓ · retry ✗``, for each port
-    ``d`` offers (of ``ports_``, when given) whose kit has skills."""
+    ``d`` offers (of ``ports_``, when given) whose kit has skills, from its kit's last score."""
     from nullius.standard.pages.recipe import skills_of
-    proven, out = d.get("proven") or {}, []
+    out = []
     for p in d.get("offers") or []:
-        got = skills_of(p, proven.get(p)) if ports_ is None or p in ports_ else []
+        got = skills_of(p, definitions.kit_result(d, p)) if ports_ is None or p in ports_ else []
         if got:
             out.append(f"{p} skills: " + " · ".join(f"{s['id']} {'✓' if s['shown'] else '✗'}" for s in got))
     return out
@@ -241,22 +247,35 @@ def cmd_list(a):
         print(("Modules" if kind == "module" else definitions.KINDS[kind]["dir"]) + ":")
         for d in got[kind]:
             side = d.get("needs") if kind == "benchmark" else d.get("offers")
-            print(f"  {d.get('_ref') or d['key']:<18} {'Original only' if kind == 'benchmark' and not side else ('needs ' if kind == 'benchmark' else 'offers ') + ', '.join(side or []) or 'nothing proven yet'}"
+            print(f"  {d.get('_ref') or d['key']:<18} {'Original only' if kind == 'benchmark' and not side else ('needs ' if kind == 'benchmark' else 'offers ') + ', '.join(side or []) or 'no port'}"
                   + (f" · {definitions.origin_of(d).capitalize()}" if kind != "module" else ""))
+            if kind == "benchmark":
+                evaluates = definitions.EVALUATES[definitions.evaluation_kind(d)]
+                setup = f" · setup {definitions.setup_label(d, 'original')}" if (d.get("setups") or {}).get("original") else ""
+                print(f"  {'':<18}   evaluates {evaluates}{setup}")
+            cli_way = definitions.by_way(d, "cli") if kind == "agent" else d
+            if cli_way.get("_way"):                      # an agent with ACP and a CLI: the offers above are ACP's
+                print(f"  {'':<18}   its CLI offers " + (", ".join(cli_way.get("offers") or []) or "no port"))
             up = d.get("upstream") or {}
             if up.get("repository"):
                 print(f"  {'':<18}   upstream {up['repository'].removeprefix('https://')} @ "
                       + (f"{up['tag']} ({str(up.get('tested', ''))[:12]})" if up.get("tag") else str(up.get("tested", ""))[:12]))
             if kind == "benchmark" and d.get("needs_skills"):
                 print(f"  {'':<18}   and the skills " + "; ".join(f"{', '.join(s)} of {p}" for p, s in d["needs_skills"].items()))
-            for note in ([] if kind == "benchmark" else older(d) + skills(d)):
-                print(f"  {'':<18}   {note}")
+            for note in ([] if kind == "benchmark" else [scores(d), *skills(d)] + ([f"its CLI's {scores(cli_way)}"] if cli_way.get("_way") and scores(cli_way) else [])):
+                if note:
+                    print(f"  {'':<18}   {note}")
     found, bad_suites = suites.load()
     bad += bad_suites
     if found:
         print("suites:")
     for s in found:
         print(f"  {s['ref']:<18} {suites.tasks(s)} tasks of {len({m['benchmark'] for m in s['members']})} benchmarks")
+        labelled = suites.member_labels(s, got["benchmark"])
+        for m in s["members"]:
+            axes = labelled[m["id"]]
+            facts = [f"{family.capitalize()}: {', '.join(axes[family])}" for family in ("capabilities", "domains") if axes[family]]
+            print(f"    {m['id']} @ {m['version']}: {len(m['units'])} task{'s' if len(m['units']) != 1 else ''} · " + " · ".join(facts + axes["notes"]))
     t = match.table(got["benchmark"], got["agent"], got["module"])
     print("pairs:")
     for b, row in t.items():
@@ -331,11 +350,13 @@ def cmd_fit(a):
         for s in (b.get("needs_skills") or {}).get(p) or []:
             print(f"    and its {s} skill: {have.get(s, '')}")
     others = definitions.load("agent" if b["family"] == "agent" else "module", every=True)[0]
-    for o in others:
-        why = match.fit(b, o)
-        notes = [] if why else older(o, b["needs"]) + skills(o, b["needs"])
-        print(f"  {'✓' if not why else '✗'} {o['_ref']}" + ("" if not why else ": " + "; ".join(why))
-              + ("" if not notes else " (" + "; ".join(notes) + ")"))
+    for whole in others:
+        # an agent with ACP and a CLI, each way: what it can be given, and its kits' scores, never a reason to refuse it
+        for o in [definitions.by_way(whole)] + ([definitions.by_way(whole, "cli")] if definitions.both_ways(whole.get("start")) else []):
+            why = match.fit(b, o)
+            notes = [] if why else [n for n in [scores(o, b["needs"]), *skills(o, b["needs"])] if n]
+            print(f"  {'✓' if not why else '✗'} {o['_ref']}" + (" through its CLI (--option way=cli)" if o.get("_way") else "")
+                  + ("" if not why else ": " + "; ".join(why)) + ("" if not notes else " (" + "; ".join(notes) + ")"))
     return 0
 
 
@@ -653,7 +674,10 @@ def _run_suite(a, s) -> int:
         return 2
     d = _all()[0]
     try:
-        p = suites.plan(s, d, a.other, model=a.model or "", provider=a.provider, backend=a.backend, judge_model=a.judge_model or "")
+        s = suites.select(s, a.member)
+        named = options(a.option).get("way")
+        p = suites.plan(s, d, a.other, model=a.model or "", provider=a.provider, backend=a.backend, judge_model=a.judge_model or "",
+                        way=named)
         if a.other not in definitions.CONTROLS and not a.model:
             raise run.Refused("--model: the model the agent or the Module is run with")
     except (run.Refused, suites.Refused) as e:
@@ -691,9 +715,13 @@ def _run_suite(a, s) -> int:
             else:
                 print(f"run {i} of {len(runs)}: {name}", flush=True)
                 listed = {"name": ref, "sha256": hashlib.sha256("\n".join(r["units"]).encode()).hexdigest(), "units": r["units"]}
+                # one way for all its members: the one named, else the plan's; a member's own procedure has none
+                way = ["way=cli"] if p.get("way") == "cli" and not named and r["who"] == a.other else []
+                given = [o for o in a.option or [] if r["who"] == a.other or o.split("=", 1)[0].strip() != "way"]
                 code = cmd_run(argparse.Namespace(**dict(vars(a), benchmark=r["benchmark"], other=r["who"], dataset=r["dataset"], model=r.get("model") or a.model,
+                                                         option=given + way or None,
                                                          bench_option=[f"{k}={v}" for k, v in r["bench_options"].items()] or None,
-                                                         name=name, launch=launch, suite_record=mine, suite_units=listed,
+                                                         name=name, launch=launch, suite_record=mine, suite_units=listed, member=None,
                                                          # a judge's or simulator's options reach the members that call one alone
                                                          reasoning=_for_member(a.reasoning, a, r["roles"]),
                                                          served_by=_for_member(a.served_by, a, r["roles"]),
@@ -714,6 +742,9 @@ def cmd_run(a):
     s = suites.find(a.benchmark)
     if s:
         return _run_suite(a, s)
+    if getattr(a, "member", None) is not None:
+        print("refused: --member selects members of a suite: name a suite instead of a benchmark")
+        return 2
     b = _bench(a.benchmark)
     task_set, dataset, bench_options = None, a.dataset, options(a.bench_option)
     if a.task_set is not None:
@@ -736,6 +767,9 @@ def cmd_run(a):
         sys.exit("--model: the model the agent or the Module is run with")
     else:
         other = _other(a.other)
+    if a.backend == "local" and other.get("_kind") not in ("control", "upstream") and definitions.needs_container(b):
+        print(f"refused: every {(b.get('units') or {}).get('noun', 'unit')} of {b['label']} needs a container: run it with --backend container")
+        return 2
     given = constraint_values(a.constraint)
     why = "; ".join(limits.problems(given))
     if not why:
@@ -782,7 +816,6 @@ def cmd_run(a):
                       constraints=given,
                       timeouts=timeouts(a.timeout), max_turns=a.max_turns, max_calls=a.max_calls,
                       exchanges=a.exchanges, exchanges_max_mb=a.exchanges_max_mb,
-                      **({"regression": True} if getattr(a, "regression", False) else {}),
                       **({"units_file": run.units_file(a.units)} if a.units is not None else
                          {"units_file": a.suite_units} if getattr(a, "suite_units", None) else {}),
                       **({"task_set": task_set} if task_set else {}),
@@ -858,7 +891,8 @@ def boat_credentials(a, bench, other, vals) -> dict:
         base, key = run.provider_endpoint(a.provider, run_env(a.provider) if a.from_run else os.environ)
         out.update(OPENAI_API_KEY=key, OPENAI_BASE_URL=base)
     for role, p in (("judge", getattr(a, "judge_provider", None) if judged else None),
-                    ("simulator", getattr(a, "simulator_provider", None) if bench.get("simulator") and other["_kind"] != "control" else None)):
+                    ("simulator", getattr(a, "simulator_provider", None) if other["_kind"] != "control" and definitions.simulator_of(
+                        bench, getattr(a, "dataset", None) or bench["datasets"][0]["id"]) else None)):   # as run reads its dataset
         if p:
             base, key = run.provider_endpoint(p, run_env(p, os.environ, role) if a.from_run else os.environ)
             out.update(zip(providers.role_vars(role), (key, base)))
@@ -908,7 +942,7 @@ def _boat_units(a, b, other) -> int:
     # Saved price overrides belong to the launching profile, not the fresh VM.
     needs = definitions.option_needs(b, vals)
     models = [a.model, other.get("sent"), a.judge_model or providers.official_as((definitions.judge_of(b, next((x for x in b["datasets"] if x["id"] == ds), None)) or {"model": ""}), a.judge_provider or a.provider),
-              a.simulator_model or providers.official_as((b.get("simulator") or {"model": ""}), a.simulator_provider or a.provider),
+              (a.simulator_model or providers.official_as(sim, a.simulator_provider or a.provider)) if (sim := definitions.simulator_of(b, ds)) else "",
               *[providers.served_as(m, a.provider) for m in needs["embeddings"] + needs["reranker"]]]
     explicit = prices(a.price)
     for model, row in price_list.given(models, price_list.table()).items():
@@ -1689,8 +1723,8 @@ def main(argv=None):
     n.add_argument("version", nargs="?", help="new version: the version to add")
     n.add_argument("--family", type=definitions.names.kind, choices=list(definitions.FAMILIES), help="a benchmark's family (agent by default)")
     n.add_argument("--port", type=definitions.names.port, help="the port a new benchmark needs")
-    helps = {"conform": "run the kits, record what passed", "run": "run a benchmark into a job",
-             "fidelity": "drive an agent over ACP and through its own command: does its model get the same requests?"}
+    helps = {"conform": "run the kits, record each one's score", "run": "run a benchmark into a job",
+             "fidelity": "drive an agent over ACP and through its CLI: does its model get the same requests?"}
     for name in ("conform", "run", "fidelity"):
         p = sub.add_parser(name, help=helps[name])
         if name == "run":
@@ -1736,8 +1770,8 @@ def main(argv=None):
                            help="run each check K times; a check passes when it passes in most of them (default 1)")
         else:
             p.add_argument("--dataset")
-            p.add_argument("--regression", action="store_true",
-                           help="compare an agent before its ports are proven; record all port gaps in the job")
+            # Existing DigitalMate runners pass this flag. Kit scores no longer gate runs.
+            p.add_argument("--regression", action="store_true", help=argparse.SUPPRESS)
             p.add_argument("--units", metavar="FILE",
                            help="only the units this file lists, one id a line (# starts a comment): in the dataset's order, "
                                 "before --shard and --limit; the job's config records the file's name, sha256 and units")
@@ -1754,6 +1788,8 @@ def main(argv=None):
                                                  "one with an experiment judge (LoCoMo's): run it, as this model")
             p.add_argument("--simulator-model", help="a benchmark whose user a model plays: this model instead of its official one")
             if name == "run":
+                p.add_argument("--member", action="append", metavar="BENCHMARK.DATASET",
+                               help="only this suite member, keeping its pin and tasks (repeatable; omitted: all members)")
                 p.add_argument("--judge-provider", type=_role_provider, metavar="PROVIDER",
                                help="the judge's provider, its own key (default: --provider): "
                                     f"{', '.join(sorted(providers.PROVIDERS))}, or custom:ID for a named endpoint")
@@ -1896,7 +1932,7 @@ def main(argv=None):
     named.add_argument("--units", metavar="FILE", help="the ids a file lists, one a line (# starts a comment)")
     named.add_argument("--unfinished", action="store_true",
                        help="every planned trial with no result (never begun or killed), cut off by the run's spending cap, "
-                            "or ended by a Stop; excludes scores and agent errors")
+                            "or ended by a Stop; excludes scores and execution errors")
     named.add_argument("--next", type=int, metavar="N",
                        help="the next N planned tasks with no result, in the plan's order, each with all its attempts")
     named.add_argument("--set", dest="task_set", metavar="NAME",

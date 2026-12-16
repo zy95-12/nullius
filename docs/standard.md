@@ -1,6 +1,6 @@
 # The Nullius standard
 
-One definition brings a benchmark, an agent or a Module in; only the pairs that have proven they fit are offered.
+One definition brings a benchmark, an agent or a Module in; every pair that fits is offered, with its kits' scores.
 
 A pair is an **agent benchmark** × an **agent**, or a **Module benchmark** × a **Module** of its kind; one that does not fit is refused, naming the missing port. Version 1 runs from `nullius.standard.cli` and [from the app](#from-the-app).
 
@@ -8,16 +8,16 @@ A pair is an **agent benchmark** × an **agent**, or a **Module benchmark** × a
 
 | Idea | Rule |
 | --- | --- |
-| Ports, not tags | A port is a named, versioned contract (`agent.workspace/v1`); its contract never changes. A benchmark lists the ports it **needs**, an agent or Module those it **offers**; a pair fits when every needed port is offered and every needed [skill](#basic-checks-and-skills) shown |
-| A claim is proven, not written | A port enters `offers` only through its **conformance kit**, `cli conform`; a claim whose basic checks later fail is taken back |
+| Ports, not tags | A port is a named, versioned contract (`agent.workspace/v1`); its contract never changes. A benchmark lists the ports it **needs**; an agent or Module **offers** those its interface carries: ACP every agent port, a CLI [fewer](agents/add-manually.md#another-agent), either way less what its code drops (`lacks`), a Module its kind's. A pair fits when every needed port is offered |
+| Kits | Each port's **conformance kit**, `cli conform`, scores it: passed, failed or not run. A failed kit refuses no run |
 | Nullius stands in the middle | It starts the agent, hands it the environment, and is its model endpoint: the **relay** holds the key and records every call |
 
 ## Protocols
 
 | Between | Protocol |
 | --- | --- |
-| Nullius → agent | **ACP**, the Agent Client Protocol: JSON-RPC 2.0 over stdio; the working directory, a session's MCP servers, multi-turn prompts, tool calls and results as events |
-| Environment → agent | **MCP**: stdio servers, given in ACP's `session/new` |
+| Nullius → agent | **ACP**, the Agent Client Protocol: JSON-RPC 2.0 over stdio; the working directory, a session's MCP servers, multi-turn prompts, tool calls and results as events. Or the agent's **CLI**: one run a prompt, its answer on stdout |
+| Environment → agent | **MCP**: stdio servers, given in ACP's `session/new`, or to a CLI as a file (`{mcp}`) |
 | Agent → model | OpenAI-compatible HTTP (`/chat/completions`, `/responses`), Anthropic's `/messages` or Gemini's own `/models/<model>:generateContent`, through the relay |
 | Nullius → driver, Module | **JSON lines over stdio**: one request, one reply; any language |
 
@@ -56,21 +56,20 @@ results separately. No agent-plus-Module recipe or swap control.
 
 | Rule | Detail |
 | --- | --- |
-| Declared | A kit's `kit_version` |
-| Bumped | When a check gets stronger or tests something new; rewording a check that still tests the same thing keeps the version and the proofs made on it |
+| Declared | A kit's `kit_version`: 1, never raised |
+| Changed | A stronger or new check: the same change scores the bundled entries again. Rewording keeps their scores |
 | Recorded | `kit_version` in the `proven` entry; none means version 1 |
-| Older proofs | Still proofs, read as *proven on kit v1; kit v2 is current* |
-| Replaced | `cli conform` on the current kit replaces it, or takes the port back if it fails |
+| Replaced | `cli conform` on the current kit replaces it |
 
 Run **Prove its ports** locally or in Docker. Local agents require consent; Docker requires
 a running daemon. The driver and oracle stay outside the agent container.
 
 ### Basic checks and skills
 
-| Sort | Meaning | Effect on the port |
+| Sort | Meaning | Effect on the score |
 | --- | --- | --- |
-| Basic | The port itself | Proven when all pass |
-| Skill | A harder use of the same contract | An agent that misses a skill still has the port; its proof says which it showed |
+| Basic | The port itself | The kit passes when all pass |
+| Skill | A harder use of the same contract | Recorded; a missed skill never fails the kit |
 
 A kit names its skills in its `standard.json`; any other check is basic.
 
@@ -80,16 +79,16 @@ A kit names its skills in its `standard.json`; any other check is basic.
 ```
 
 ```json title="A proof with skills"
-"agent.tools/v1": {"passed": "2/2", "kit_version": 2, "skills": {"decoys": {"passed": "0/1", "ok": false}, "chain": {"passed": "1/1", "ok": true}, "retry": {"passed": "0/1", "ok": false}}, ...}
+"agent.tools/v1": {"passed": "2/2", "kit_version": 1, "skills": {"decoys": {"passed": "0/1", "ok": false}, "chain": {"passed": "1/1", "ok": true}, "retry": {"passed": "0/1", "ok": false}}, ...}
 ```
 
-A proof from before skills were recorded reads as every skill shown on the current kit. A benchmark that relies on a skill says `"needs_skills": {"agent.tools/v1": ["decoys"]}`, each one its port's kit names (`cli check` refuses another); an agent that has not shown it does not fit.
+A proof from before skills were recorded reads as every skill shown on the current kit. A benchmark that relies on a skill says `"needs_skills": {"agent.tools/v1": ["decoys"]}`, each one its port's kit names (`cli check` refuses another); `cli fit` shows whether each agent has shown it.
 
 `cli conform --attempts K` (default 1) runs each check K times; a check holds when a majority pass. The proof records `"repeat": 3`, `"checks": {"one-tool": "3/3", "arguments": "2/3"}` and each skill's `"passed": "1/3"`.
 
 ### The tools kit
 
-`agent.tools/v1`'s kit (version 2) gives the session one stdio MCP server: twenty tools of a small shipping office, most of them decoys for any one check.
+`agent.tools/v1`'s kit gives the session one stdio MCP server: twenty tools of a small shipping office, most of them decoys for any one check.
 
 | Check | Sort | What it takes |
 | --- | --- | --- |
@@ -121,7 +120,8 @@ benchmark[@version] × agent|Module × model × dataset × its options × listed
    │ else the unit's agent_seconds, else limits.turn_seconds)
 setup    driver fills the unit's workspace, returns the prompt (+ MCP servers),
          or for a Module, what to add and what to recall
-produce  agent: an ACP session in the workspace, model via the relay
+produce  agent: an ACP session in the workspace, or its CLI, one run a
+         prompt (`--option way=cli`), model via the relay
          (more turns from the driver's `turn` for a conversation)
          Module: Nullius sends it add/recall; the driver's `produce` reads
          the recall with the model via the relay
@@ -401,7 +401,7 @@ The [builder](builder.md) runs the standard; what it adds:
 | --- | --- |
 | The builder | Each dataset with each choice is a `cli run --from-run` and a job (`<name>-<dataset>-<agent>`); each machine a shard and a job (`<name>-shard-<I>of<N>`) |
 | A run on a host | Runs the running backend and effective catalogue: source edits, user entries and catalogue-local dataset files are included, configuration and credential stores excluded; needs `python3`, `git` and, for the container backend, Docker or Podman; `uv` is installed when missing. On the local backend a host without `npm` is refused. The job is mirrored back with a 1 s pause between looks |
-| Agents and Modules tabs | Each definition's ports proven and the benchmarks it runs; *Prove its ports* runs `cli conform --from-run` here, with local processes or a container, and updates its proofs |
+| Agents and Modules tabs | Each definition's kit scores and the benchmarks it runs; *Prove its ports* runs `cli conform --from-run` here, with local processes or a container, and updates its proofs |
 | A benchmark's page | Its proofs per dataset; *Run control checks* runs `cli prove --from-run` here, handed no key unless the benchmark is judged. A failed check is kept under `proven.<dataset>.failed` until it passes |
 
 ## Import by hand
@@ -413,13 +413,13 @@ commands share the user storage shown by `nullius paths`.
 
 | Subcommand | Does |
 | --- | --- |
-| `list` | Every definition, its offers, which pairs fit |
+| `list` | Every definition, its ports and kit scores, which pairs fit |
 | `check` | Check the definitions, or one file |
-| `fit` | What can run a benchmark, and why the rest cannot |
+| `fit` | What can run a benchmark, with its kit scores, and why the rest cannot |
 | `new` | A definition to fill in |
-| `conform` | Run the kits, record what passed |
+| `conform` | Run the kits, record each one's score |
 | `run` | Run a benchmark into a job |
-| `fidelity` | Does ACP send the model the same requests as the agent's own command? |
+| `fidelity` | Does ACP send the model the same requests as the agent's CLI? |
 | `prove` | A benchmark's controls, units and leak check; record what passed |
 | `merge` | Merge the shard jobs of one launch into one job |
 
@@ -462,7 +462,7 @@ An `answer` or `score` error that begins `EnvironmentSetupError: `, `VerifierErr
 | `gated` | `true` for a benchmark whose tasks are gated: a unit's failing model endpoint (the agent's, the judge's, the simulated user's) is kept as its status and class, never the provider's words |
 | `score.judge` | `{model, says, retired?, served_as?}`: the official judge. Its route (`<unit>-judge`) is asked as that model, recorded beside the unit's calls, never as the agent's. A dataset's own `judge`, the same shape, replaces it there. `cli run --judge-model` asks another. `retired: true`: no default; an agent's run without `--judge-model` is refused, a control's gets no judge. `served_as`: `{provider: name}` where a provider lists the model under another name |
 | `score.experiment_judge` | `{label, model, says}`: a judge beside the score, never in its place, on a benchmark with no official one. Runs only on `--judge-model`, on the same route; `model` is the one its source used, never a default |
-| `simulator` | `{model, says, served_as?}`, with `agent.conversation/v1` or `agent.computer/v1`: the simulated people's model, on `<unit>-simulator`. A conversation opens with a `turn` on an empty transcript, its message after `setup`'s prompt and a blank line; a desktop gets the route in `task_given`. A control never asks it. `cli run --simulator-model` asks another |
+| `simulator` | `{model, says, served_as?, datasets?}`, with `agent.conversation/v1` or `agent.computer/v1`: the simulated people's model, on `<unit>-simulator`; `datasets`, the only ones that call it, default all. A conversation opens with a `turn` on an empty transcript, its message after `setup`'s prompt and a blank line; a desktop gets the route in `task_given`. A control never asks it. `cli run --simulator-model` asks another |
 | `leaderboard` | `{says, simulator?, judge?, bench_options?, repeat?}`: what the upstream's leaderboard fixes besides the ranked model, from its own submission rules - the user simulator's and judge's models, the benchmark's options it sets and the fewest attempts per unit. The builder then offers **Like the leaderboard** |
 | `agent_options` | `{option: value}`: what every agent that has the option runs with on this benchmark, as its rules require (`web_tools: off`). A run giving another value is refused; the builder shows it fixed. An agent without the option runs as it is |
 | `limits.turns` | At most this many agent turns in a conversation (default 20; `cli run --max-turns` forces another) |
@@ -569,12 +569,13 @@ An agent or a Module may keep several versions in its one file: an older release
 | Rule | Detail |
 | --- | --- |
 | `versions` | Each version's `upstream`, `install`, and when it must, `start`, `model` or `env`; `default` names the one offered |
-| Naming | `codex@2.2.2` wherever a key is taken; a bare `codex` is its default; `locomo@main`, the name pages show, when one version has it |
+| Naming | The agent's own release, `codex@0.160.1`, wherever a key is taken; a bare `codex` is its default; `locomo@main`, the name pages show, when one version has it; an old name in `was` still resolves |
 | `cli new version KEY VERSION` | Adds one from the default's block, nothing proven; a file without `versions` is turned into one first, proofs kept |
-| Proof per version | A version runs nothing until `cli conform KEY@VERSION` passes; without `versions`, a proof on another `upstream.version` does not count |
-| In jobs | In the job name (`…__codex-2.2.2`) and the trial's `agent_info` |
+| Proof per version | A version runs what its ports offer, before any `cli conform KEY@VERSION`. Kit scores are per version; without `versions`, a proof on another `upstream.version` does not count |
+| In jobs | In the job name (`…__codex-0.160.1`) and the trial's `agent_info` |
 | `upstream.origin` | `official` (default) or `experiment`, another source or someone's fixes; unsaid, a version with `upstream.fixes`, or another `repository` than the shared one, is an experiment, and a benchmark's takes its `benchmark.json` `origin` |
-| `upstream.core` | Which core an adapter runs; pin it in `install` when the adapter names a range (Codex 2.2.2 pins `@openai/codex@0.160.1`) |
+| `upstream.adapter` | `{package, version, license}` of the ACP adapter an agent without native ACP runs through; its ACP scores hold for that adapter version only |
+| `upstream.core` | Which core an adapter runs; pin it in `install` when the adapter names a range (codex-acp 2.2.2 pins `@openai/codex@0.160.1`) |
 | Schema | Stays `nullius.agent/v1` (`nullius.capability/v1`): a file without `versions` is one version |
 
 **A benchmark** normally has one integration with its upstream commit pinned. Explicit upstream releases or user-requested forks may use the version mechanism below. Keep only proofs belonging to the retained implementation; never copy older proofs to fill missing results.
@@ -610,7 +611,7 @@ An agent or a Module may keep several versions in its one file: an older release
 
 | Rule | Detail |
 | --- | --- |
-| The CLI | The version's `fidelity.command`, a template carrying `{prompt}` (Codex: `codex exec --skip-git-repo-check --json -- {prompt}`) |
+| The CLI | `start.command`, else the version's `fidelity.command`, a template carrying `{prompt}` |
 | The runs | The workspace kit's two units both ways, twice each, alternating, at the same paths, each way on its own relay routes |
 | Not recorded | The prompt: `instructions`, each tool and each `input` item are kept as a digest; `client_metadata` and `prompt_cache_key` are left out |
 | Compared | Configuration fields over every request (`reasoning.effort`, `tools[<name>]`, `instructions`, `include`, …) and each unit's first request item by item (`input[i]`); a field that differs between two runs of the same way is noise |
@@ -642,8 +643,8 @@ and stated gaps. Model-backed checks incur provider charges.
 
 ## Setups: as published, your model, your agent or Module
 
-One **Original** procedure, with participant and model chosen independently in
-the builder.
+The **Setup** step selects a model-only procedure, a reference agent, a benchmark
+pipeline, or a compatible agent or Module. Model choice is independent.
 
 Recipes use `others: ["original"]` for the upstream pipeline and a single
 `model` field. `model_choice: "paper"` restricts it to the benchmark's declared
@@ -672,12 +673,13 @@ already accepts arbitrary models needs only the `original` method.
 
 | Rule | Detail |
 | --- | --- |
-| `original` driver method | A model of `models` only, by the name the upstream knows; the relay sends a string `served_as` value with the prefix `providers` gives, or a `{provider: exact served name}` value without a prefix. A missing provider mapping uses the upstream name with the provider prefix. When a served ID matches several configurations, the first listed wins; an explicit configuration name is kept. A provider not in `providers` is refused. A model the upstream asks besides the answerer is a `side_models` entry. Without `models`, any model: its own agent runs as the run's model. `apis`: the protocols its code speaks (default `chat`) |
+| `answerer` | `setups.original.answerer`: `model` for model calls without an agent, `agent` for a reference agent, `pipeline` for other upstream processing. `reference_agent` names an agent. Without `answerer`, a named reference agent implies `agent`; otherwise `pipeline`. Applies to both driver methods |
+| `original` driver method | A model of `models` only, by the name the upstream knows; the relay sends a string `served_as` value with the prefix `providers` gives, or a `{provider: exact served name}` value without a prefix. A missing provider mapping uses the upstream name with the provider prefix. When a served ID matches several configurations, the first listed wins; an explicit configuration name is kept. A provider not in `providers` is refused. A model the upstream asks besides the answerer is a `side_models` entry. Without `models`, any model: its procedure uses the run's model. `apis`: the protocols its code speaks (default `chat`) |
 | `model` driver method | The upstream is told `runs_as` (its window, batching and token budget) while the relay sends the model chosen. A model that reasons by default can spend that budget thinking: a last reply with neither text nor a tool call is `OutputLengthExceededError`. A last Responses reply that `failed` is an API error. A runner that fails after the unit is asked to stop is `CancelledError` |
 | `units` | A setup may count its own units; `units` is sent `setup` |
 | `answer` | Runs the upstream's answerer through the unit's relay; `score` is sent `setup` too. Local processes or the Original setup driver container |
 | `comparable` | `false` when no model of `models` is the paper's, so its runs compare with each other only; or the list of those models whose runs compare with the paper's (`paper`), when the setup runs several agents and only some are the paper's: the builder offers those alone as Like the paper, the others as Any of your choice; or `[]` when none can be run any more: Like the paper is greyed out, and `run BENCHMARK original` refused. Without `models`, `[]` says the paper's judge or user simulator is retired: Original still takes any model |
-| Recorded | `standard.setup` in the config and each trial: its name, the model `asked` and `sent`, `comparable_with_paper`, and the benchmark's own agent that ran (`agent`), whose key is also the job's agent (`agent_info.name`) |
+| Recorded | `standard.setup` in the config and each trial: its method name, `answerer` kind and display `label`, the model `asked` and `sent`, `comparable_with_paper`, and the benchmark's own agent that ran (`agent`), whose key is also the job's agent (`agent_info.name`) |
 | Attempts | `cli run --attempts K` runs each unit K times; `result.json` carries [`pass_hat_k` for pass/fail, `score_summary` for graded scores](field-guide.md#attempts) |
 | Retries | `cli run --retries N` runs a failed attempt again: [which failures](cli/run.md#retries) |
 | Run again by hand | `cli rerun JOB_DIR` runs chosen or unfinished tasks of an ended job again in it ([Run tasks again](cli/rerun.md)) |
@@ -784,19 +786,21 @@ What passed is recorded per dataset in the version's [proofs](#what-is-proven); 
 
 ## What is proven
 
-Definitions describe what runs; their sibling `proofs.json` records what passed.
+Definitions describe what runs; their sibling `proofs.json` records each kit's last score.
 Proof runs update only that file; for a bundled entry, a file of the same shape
 in the user data directory's `proofs/`, whose versions replace the bundled ones; one the bundle does not declare stays there, unread. Each file names its `kind` and `key`, uses
 schema `nullius.proofs/v1`, and holds a `versions` map: the declared version,
 or `""` when the definition has no `upstream.version`. Each version holds its
-`proven`; a single-version agent or Module also keeps its generated `offers`
-there. Multi-version agents and Modules derive offers from each version's proofs.
+`proven`, a failed kit under `proven.failed` until it passes. Offers are never
+stored: they follow from the interface.
 
 Existing entries with embedded proofs still load when `proofs.json` is absent.
 When present, that file is authoritative; missing evidence never falls back to
 embedded records or another version.
 
 Each `proven` record holds its model, score, kit version, skills shown and, for a repeated check, its counts; never its job or date, which only the machine that ran it could read. `cli list` shows them all.
+
+An agent with both ACP and a CLI keeps the CLI's scores under `proven.cli`.
 
 ## Not in version 1
 

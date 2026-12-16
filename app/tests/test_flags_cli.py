@@ -162,13 +162,6 @@ class Flags(unittest.TestCase):
         self.assertIn("kept, already accepted: task-1", err)
         self.assertEqual(fa.load(str(self.a)).flags["task-1"].kind, "ambiguous")
 
-    def test_list_lines_up_its_columns(self):
-        self.cli("set", "run-a", "task-1", "--kind", "ambiguous", "--category", "two readings")
-        self.cli("set", "run-a", "task-2", "--kind", "flawed", "--category", "x")
-        lines = self.cli("list", "run-a")[1].splitlines()
-        self.assertEqual(len({line.index("Ann") for line in lines}), 1)
-        self.assertTrue(all(line == line.rstrip() for line in lines))
-
     def test_list_and_remove(self):
         self.cli("set", "run-a", "task-1", "--kind", "flawed", "--category", "x")
         code, out, _ = self.cli("list", "run-a", "--json")

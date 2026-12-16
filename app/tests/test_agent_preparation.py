@@ -210,6 +210,57 @@ class SweAgentToolStaging(unittest.TestCase):
             self.assertTrue(link.is_symlink())
 
 
+class SweAgentAnswer(unittest.TestCase):
+    # SWE-agent 1.1.0 as the wrapper meets it, with no model: its banner and log
+    # on stdout, its agent's submission saved by RunSingle as `<id>/<id>.pred`.
+    STAND_IN = {
+        'yaml.py': 'from json import loads as safe_load\n',
+        'config/default.yaml': '{"agent": {"tools": {}}}',
+        'sweagent/__init__.py': 'import pathlib\nREPO_ROOT = pathlib.Path(__file__).parents[1]\n'
+                                'print("INFO This is SWE-agent version 1.1.0")\n',
+        'sweagent/environment/swe_env.py': 'EnvironmentConfig = SWEEnv = None\n',
+        'sweagent/tools/tools.py': 'ToolConfig = ToolHandler = None\n',
+        'sweagent/run/run_single.py': '''import json, os, pathlib, types
+class RunSingleConfig:
+    model_validate = staticmethod(lambda config: config)
+class RunSingle:
+    @classmethod
+    def from_config(cls, config):
+        self = cls()
+        self.output_dir, self.problem_statement = pathlib.Path(config["output_dir"]), types.SimpleNamespace(id="a1b2c3")
+        return self
+    def run(self):
+        print("INFO Found submission: " + os.environ["SUBMISSION"])
+        os.write(1, b"what it starts\\n")
+        (self.output_dir / "a1b2c3").mkdir(parents=True)
+        (self.output_dir / "a1b2c3" / "a1b2c3.pred").write_text(json.dumps({"model_patch": json.loads(os.environ["SUBMISSION"])}))
+''',
+    }
+
+    def test_stdout_is_only_the_submission_and_the_log_goes_to_stderr(self):
+        import json
+        import subprocess
+        import sys
+        from pathlib import Path
+        wrapper = Path(__file__).parents[1] / 'nullius/catalogue/agents/swe-agent/run.py'
+        for submission, answer in (('diff --git a/f b/f\n+fixed\n', 'diff --git a/f b/f\n+fixed\n'), (None, '')):
+            with self.subTest(submission=submission), tempfile.TemporaryDirectory() as folder:
+                stand_in = Path(folder) / 'stand-in'
+                for name, text in self.STAND_IN.items():
+                    (stand_in / name).parent.mkdir(parents=True, exist_ok=True)
+                    (stand_in / name).write_text(text)
+                (Path(folder) / 'python').symlink_to(sys.executable)      # the task's interpreter, checked first
+                env = {'PATH': folder, 'NULLIUS_TASK_PATH': folder, 'PYTHONPATH': str(stand_in), 'HOME': folder,
+                       'NULLIUS_SWE_MODEL': 'openai/none', 'NULLIUS_SWE_BASE': 'http://127.0.0.1:9/v1',
+                       'NULLIUS_SWE_KEY': 'none', 'SUBMISSION': json.dumps(submission)}
+                p = subprocess.run([sys.executable, str(wrapper), 'run', 'Fix the bug'], cwd=folder, env=env,
+                                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertEqual(p.stdout, answer)
+                for line in ('This is SWE-agent version', 'Found submission', 'what it starts'):
+                    self.assertIn(line, p.stderr)
+
+
 class AgentImagePreparation(unittest.TestCase):
     def test_upstream_recipe_is_built_and_recorded_without_model_credentials(self):
         from pathlib import Path

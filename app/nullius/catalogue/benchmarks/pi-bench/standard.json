@@ -73,6 +73,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "The upstream's own image runs its nanobot agent as the run's model over a whole persona, with its own AppWorld, user simulator, runner and evaluation, as its docker launcher does.\n\nThis is how its leaderboard ranks models.",
       "providers": {
         "openai": "",

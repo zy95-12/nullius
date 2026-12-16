@@ -15,6 +15,7 @@ from nullius.standard.contract import definitions
 from nullius.standard.pages import recipe
 from nullius.standard.requirements import install, network_requirements as net
 from nullius.standard.runner import rerun, run
+from tests import docker_tier
 from tests import test_standard_recipe_served_by as recipes
 from tests.test_parse import standard_job
 
@@ -329,6 +330,7 @@ class ARunsTier(unittest.TestCase):
         own = {"prompt": "p", "verify": {"run": "true", "capture": {"run": "true"}, "in_place": {"run": "true", "network": True}}}
         self.assertEqual(r.narrowed(own, None), {"tier": "model", "narrowed": ["check"]})        # the check's own step asks it
 
+    @unittest.skipIf(docker_tier.why_not(), docker_tier.why_not() or "")
     def test_a_run_under_a_tier_records_it_in_its_job_and_each_trial_and_asks_no_public_access_first(self):
         """The run itself, its engine and its agent stood in: what a reader finds is what the run wrote."""
         b, a = definitions.get("benchmark", "fakebench", ROOT), definitions.get("agent", "fake", ROOT)
@@ -405,7 +407,7 @@ class ARunsTier(unittest.TestCase):
                 ({**held, "network": "allowlist", "network_allow": ["teleport"]}, recipes.defs(), "Allowlist: teleport: HOST[:PORT]", "network_hosts"),
                 ({**held, "network": ["model"]}, recipes.defs(), "offline, model only or an allowlist", None),
                 ({**held, "network": "model", "other": "original", "model_choice": "any"}, recipes.defs(own),
-                 "Original runs Fake bench's own scripts, whose network no tier holds", None)):
+                 "Benchmark pipeline runs Fake bench's own scripts, whose network no tier holds", None)):
             with self.subTest(kw=kw):
                 (error,) = recipe.compile(recipes.a_recipe(**kw), defs)["errors"]
                 self.assertEqual((error["step"], error.get("field")), (recipe.STEP["where"], field))

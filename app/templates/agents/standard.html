@@ -3,7 +3,7 @@
 {% set plural = 'Agents' if kind == 'agent' else 'Modules' %}
 {% set one, many = ('agent', 'agents') if kind == 'agent' else ('Module', 'Modules') %}
 {% block title %}{{ plural }} · Nullius{% endblock %}
-{% block crumb %}/ {{ 'agents' if kind == 'agent' else 'Modules' }}{% endblock %}
+{% block crumb %}/ {{ 'Agents' if kind == 'agent' else 'Modules' }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">
 <script src="{{ url_for('static', filename='tables.js') }}"></script>{% endblock %}
 {% from '_cards.html' import cards %}
@@ -11,7 +11,9 @@
 {# The standard's agents (or Modules) as cards. docs/standard.md #}
 <div class="bench-index">
   {% set actions %}<button type="button" class="btn sm" id="std-how-open" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Add {{ 'an agent' if kind == 'agent' else 'a Module' }}</button>{% endset %}
-  {{ page_head(plural, sub=items|length ~ ' ' ~ (many if items|length != 1 else one), actions=actions) }}
+  {#- the count is of the cards the default Origin filter shows: a benchmark's own agents are out of it #}
+  {% set n = items|rejectattr('benchmark')|list|length if kind == 'agent' else items|length %}
+  {{ page_head(plural, sub=n ~ ' ' ~ (many if n != 1 else one), actions=actions) }}
 
   {% from "catalogue/add_dialog.html" import add_dialog %}
   {% set a = 'an agent' if kind == 'agent' else 'a Module' %}
@@ -35,13 +37,13 @@
   {% if problems %}<div class="std-problems"><strong>Not offered: a definition with problems</strong><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
   {% if not items %}<p class="bench-none">No {{ one }} yet.</p>{% endif %}
 
-  {#- A card's fields (web/agents.py `_card`), in the slots of the builder's Agent step (builder/agents.html); its origin, protocol and source are filters and columns, never on the card, but a benchmark's own agent names its benchmark. #}
+  {#- A card's fields (web/agents.py `_card`), in the slots of the builder's Setup step (builder/agents.html); its origin, protocol and source are filters and columns, never on the card, but a benchmark's own agent names its benchmark. #}
   {% set cols = [dict(key='icon', label='Logo', card='icon', table=false, class='std-mark small'), dict(key='title', label='Name', card='title'),
                  dict(key='kind', label='Kind', card='badge', class='cat-tag'), dict(key='protocol', label='Protocol', class='std-tag'),
                  dict(key='origin', label='Origin', class='origin-tag', filter='dropdown', filter_icon='origin'),
                  dict(key='uses', label='Uses', card='badge', class='std-tag', off=true), dict(key='from', label='From'), dict(key='benchmark', label='Benchmark', card='meta', table=false), dict(key='runs_on', label='Runs on', class='cat-tag', off=true), dict(key='models', label='Models', card='note', width='expand', off=true),
                  dict(key='proves', label='Proves', class='std-tag', off=true), dict(key='example', label='Example', card='badge', class='std-tag', off=true),
-                 dict(key='summary', label='Summary', card='text', class='std-clamp', width='expand', off=true), dict(key='ports', label='Ports proven', card='stat', type='num'),
+                 dict(key='summary', label='Summary', card='text', class='std-clamp', width='expand', off=true), dict(key='ports', label='Kits passed', card='stat', type='num'),
                  dict(key='runs', label='Benchmarks', card='stat', type='num'),
                  dict(key='version_control', label='Version', card='stat')] %}
   {% if items %}{{ cards('agents' if kind == 'agent' else 'capabilities', cols, items, search='Name, protocol, summary', choices=choices, only=only, sort=['title', 'ports', 'runs'], empty='No ' ~ one ~ ' matches.', noun=many, layout='table' if request.args.get('view') == 'table' else 'cards', default='cards') }}{% endif %}

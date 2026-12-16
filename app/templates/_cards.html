@@ -2,7 +2,7 @@
     static/tables.js (NulliusTable.cards) and styled in catalogue/catalogue.css. A field's `card` names the slot it
     fills; a field without one is not on the card, and `table` false keeps a card-only field off a table. Slots, in
     order: `icon`, `title` (exactly one), `check`, `delete` (the title row, the two at its right); `text`; `badge`*, `note`*;
-    `stat`* (below a line, a column each, a missing value as —); `alert`; `action`*;
+    `stat`* (below a line, a column each, a missing value as –); `alert`; `action`*;
     `status`, `tag`*, `meta` (the last row, the meta at its right) (* any number, the others at most one).
     An item is a dict of display values by field key: a string, a dict {text, class, title, label, href, value, attrs}
     or a list of them, empty for none; a filter and Sort by read a value's `value`, else its text; an action's
@@ -17,7 +17,9 @@
     last word (a control of its own), and its `class` goes on the title row.
     A field's `class` goes on each of its values; `card_label` names a stat when its column header does not, and a
     value's `label` names it for that item; `style` 'code' sets the text as code; `icon` puts #i-<icon> before a
-    note. `icon` values are image URLs: when one item has one, the others show initials; when none has, no icon. -#}
+    note. `card_row` keeps a badge field's values together on a row of their own;
+    `card_side` puts a stat beside the badges in the benchmark variant.
+    `icon` values are image URLs: when one item has one, the others show initials; when none has, no icon. -#}
 {% from '_tables.html' import controls, empty_note, table, cell %}
 
 {#- Each value of `fields` in `item`, as a dict, to the call block with its field. #}
@@ -31,12 +33,13 @@
    `search`, `choices`, `only`, `layout` and each field's `filter` as the table's controls; `sort` the Sort by menu, over
    the fields that are not blank, or a list of their keys; `noun` what the live region counts.
    A group's section hides when none of its cards shows.
-   `layout` 'table' shows the same items as a table instead (rows), `default` the page's view without ?view=. #}
-{% macro cards(id, cols, items, search='', choices={}, only={}, empty='No items match.', noun='items', sort=false, layout=none, default='table') %}
+   `layout` 'table' shows the same items as a table instead (rows), `default` the page's view without ?view=.
+   `variant` 'benchmark' puts the title above badges and a side stat, with other facts on full-width rows. #}
+{% macro cards(id, cols, items, search='', choices={}, only={}, empty='No items match.', noun='items', sort=false, layout=none, default='table', variant='') %}
 {%- if layout == 'table' %}{{ rows(id, cols, items, search, choices, only, empty, noun, sort, default) }}{% else %}
 {{ controls(id, cols, search, choices=choices, only=only, sort=sort, layout=layout, default=default) }}
-<div id="{{ id }}" data-cards>{% set gs = items|map(attribute='group')|select|unique|list %}{% if gs|length > 1 %}{% for g in gs %}
-<section data-group><h3>{{ g }}</h3>{{ grid(cols, items|selectattr('group', 'equalto', g)|list, every=items, choices=choices, sort=sort) }}</section>{% endfor %}
+<div id="{{ id }}"{% if variant %} class="cards-{{ variant }}"{% endif %} data-cards>{% set gs = items|map(attribute='group')|select|unique|list %}{% if gs|length > 1 %}{% for g in gs %}
+<section class="card-group" data-group><h3 aria-level="2">{{ g }}</h3>{{ grid(cols, items|selectattr('group', 'equalto', g)|list, every=items, choices=choices, sort=sort) }}</section>{% endfor %}
 {%- else %}{{ grid(cols, items, choices=choices, sort=sort) }}{% endif %}</div>
 {{ empty_note(id, empty) }}
 <span class="sr" data-live="{{ id }}" data-noun="{{ noun }}" aria-live="polite"></span>
@@ -103,14 +106,16 @@
       {%- if corner %}<span class="bench-card-corner">{{ corner }}</span>{% endif %}</div>
     {%- call(f, v) each(item, by.text) %}
     <div class="bench-card-domain{{ ' ' ~ f.class if f.class }}"{% if v.title or f.class == 'std-clamp' %} title="{{ v.title or v.text }}"{% endif %}>{% if f.style == 'code' %}<code>{{ v.text }}</code>{% else %}{{ v.text }}{% endif %}</div>{% endcall %}
-    {%- set badges %}{% call(f, v) each(item, by.badge) %}{{ pill(f, v) }}{% endcall %}{% endset %}{% if badges %}
+    {%- set badges %}{% for f in by.badge if f.key not in item.get('hide', []) %}{% set values %}{% call(f, v) each(item, [f]) %}{{ pill(f, v) }}{% endcall %}{% endset %}
+      {%- if values %}{% if f.card_row %}<span class="bench-card-badge-row run-tags">{{ values }}</span>{% else %}{{ values }}{% endif %}{% endif %}{% endfor %}{% endset %}{% if badges %}
     <div class="bench-card-runs run-tags" role="group" aria-label="{{ by.badge|map(attribute='label')|join(', ') }}">{{ badges }}</div>{% endif %}
     {%- call(f, v) each(item, by.note) %}
     <div class="bench-card-setup"{% if v.title %} title="{{ v.title }}"{% endif %}>{% if f.icon %}<svg class="ic" aria-hidden="true"><use href="#i-{{ f.icon }}"/></svg>{% endif %}{{ v.text }}</div>{% endcall %}
-    {%- set stats = by.stat|rejectattr('key', 'in', item.get('hide', []))|list %}{% if stats %}
-    <dl class="bench-stats">{% for f in stats %}{% set v = item.get(f.key) %}{% set v = v if v is mapping else {'text': v} -%}
-      <div><dt>{{ v.label or f.card_label or f.label }}</dt><dd{% if f.class %} class="{{ f.class }}"{% endif %}{% if v.title or f.key == 'scoring' %} title="{{ v.title or v.text }}"{% endif %}>{{ '—' if v.text is none or v.text == '' else v.text }}</dd></div>{% endfor %}</dl>{% endif %}
-    {%- call(f, v) each(item, by.alert) %}
+    {%- set stats = by.stat|rejectattr('key', 'in', item.get('hide', []))|list %}
+    {%- for group in [stats|selectattr('card_side')|list, stats|rejectattr('card_side')|list] %}{% if group %}
+    <dl class="bench-stats{{ ' bench-stats-side' if loop.first }}"{% if by.stat|selectattr('card_side')|list %} style="--stats: {{ group|length }}"{% endif %}>{% for f in group %}{% set v = item.get(f.key) %}{% set v = v if v is mapping else {'text': v} -%}
+      <div><dt>{{ v.label or f.card_label or f.label }}</dt><dd{% if f.class %} class="{{ f.class }}"{% endif %}{% if v.title or f.key == 'scoring' %} title="{{ v.title or v.text }}"{% endif %}>{{ NO_VALUE if v.text is none or v.text == '' else v.text }}</dd></div>{% endfor %}</dl>{% endif %}
+    {%- endfor %}{% call(f, v) each(item, by.alert) %}
     <div class="bench-card-blocker"{% if v.title %} title="{{ v.title }}"{% endif %}>{{ v.text }}</div>{% endcall %}
     {%- set actions %}{% call(f, v) each(item, by.action) %}{% if v.href %}<a class="btn ghost sm" href="{{ v.href }}">{{ v.text }}</a>{% else %}<button type="button" class="btn ghost sm{{ ' ' ~ v.class if v.class }}"{% if v.value %} value="{{ v.value }}"{% endif %}{% if v.title %} title="{{ v.title }}"{% endif %}{{ v.attrs|xmlattr if v.attrs }}>{{ v.text }}</button>{% endif %}{% endcall %}{% endset %}{% if actions %}
     <div class="bench-card-actions">{{ actions }}</div>{% endif %}

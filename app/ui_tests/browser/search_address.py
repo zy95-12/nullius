@@ -91,6 +91,13 @@ class SearchInAddress(unittest.TestCase):
         self.kept('#runs-tools [data-search]', 'my-agent', '#runs tbody tr', '#runs tbody tr:not([hidden]) a[href^="/job/"]',
                   {'view': ['all'], 'q': ['my-agent'], 'outcome': ['resolved']}, more=chip.click)
         expect(chip).to_have_class(re.compile(r'\bactive\b'))
+        pressed = lambda: self.page.evaluate("[...document.querySelectorAll('.legend [data-outcome]')].map(e => e.getAttribute('aria-pressed'))")
+        expect(chip).to_have_attribute('aria-pressed', 'true')       # after the reload in `kept`: from the address
+        self.assertEqual(pressed().count('true'), 1)
+        self.page.locator('#clear-filter').click()
+        self.assertEqual(set(pressed()), {'false'})
+        self.page.locator('.legend [data-outcome=resolved]').click()
+        expect(chip).to_have_attribute('aria-pressed', 'true')
 
     def test_benchmarks_keep_their_search(self):
         self.page.goto('http://localhost/benchmarks')

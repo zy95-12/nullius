@@ -250,8 +250,7 @@ class CacheAccountingFold(unittest.TestCase):
         self.assertIsNone(tr.cache)
 
 
-# ---- the tool-call name is not a comparison key across agents ---------------
-#
+# the tool-call name is not a comparison key across agents
 # Two agents, one task, the same sequence of what they did — searched, read,
 # edited, ran, planned — under names of their own: OpenCode's short verbs on
 # one side, the sentences another agent writes on the other. Every summary the

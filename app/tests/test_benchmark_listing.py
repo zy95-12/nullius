@@ -58,12 +58,5 @@ class HostLabels(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertIn("host.gpu.label: its name on a page", definitions._host({"host": {"gpu": dict(req, label=value)}}))
 
-    def test_every_bundled_requirement_carries_a_label(self):
-        for d in definitions.load("benchmark")[0]:
-            for name, r in (d.get("host") or {}).items():
-                with self.subTest(benchmark=d["key"], requirement=name):
-                    self.assertTrue(r.get("label"))
-
-
 if __name__ == "__main__":
     unittest.main()

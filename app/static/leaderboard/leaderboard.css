@@ -76,6 +76,8 @@
 .lb-scatter .lb-name.lb-me { fill: var(--text); }
 .lb-scatter .lb-version { font-size: 10.5px; fill: var(--text-faint); }
 .lb-dot { cursor: pointer; outline: none; }
+.lb-dot.lb-spare:not(:hover, :focus-visible) :is(.lb-name, .lb-version) { visibility: hidden; }
+.lb-dot.lb-spare :is(.lb-name, .lb-version) { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
 .lb-dot .lb-tile { fill: var(--bg); }
 .lb-dot .lb-edge { fill: none; stroke: color-mix(in srgb, var(--text) 15%, transparent); }
 .lb-dot.lb-current .lb-edge { stroke: var(--accent); stroke-width: 2.5; }
@@ -126,7 +128,11 @@
 .lb-track > * { position: absolute; top: 50%; transition: left .32s cubic-bezier(.2,.7,.2,1), transform .18s ease-out; }
 .lb-track i { width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--lb-grey); cursor: pointer; }
 .lb-track i.lb-me { width: 13px; height: 13px; margin: -6.5px; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); z-index: 2; }
-.lb-track i:is(:hover, :focus-visible) { transform: scale(1.5); outline: none; }
+.lb-track i:is(:hover, :focus-visible) { transform: scale(1.5); }
+/* a dot is drawn small and hit at 24 px; where dots crowd, the table's Setup button chooses the same agent */
+.lb-track i::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; }
+.lb-track i.lb-me::before { inset: -5.5px; }
+.lb-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .lb-track em { width: 11px; height: 11px; margin: -5.5px; transform: rotate(45deg); background: var(--series-2); box-shadow: 0 0 0 2px var(--surface); pointer-events: none; z-index: 3; }
 
 /* radars */
@@ -216,4 +222,4 @@ dialog.std-how.lb-scoring { width: min(1440px, calc(100vw - 32px)); }
 /* Cancel and Apply stay in view under the selection's tables, across the dialog's padding */
 .lb-scoring-do { position: sticky; bottom: -24px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin: 16px -28px -24px; padding: 12px 28px 24px; border-top: 1px solid var(--border); background: var(--surface); }
 @media (max-width: 640px) { .lb-scoring-do { bottom: -18px; margin: 16px -16px -18px; padding: 12px 16px 18px; } }
-#lb-weights input { width: 5.5rem; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
+#lb-weights input { width: 5.5rem; padding: 4px 8px; border: 1px solid var(--text-faint); border-radius: 8px; background: var(--bg); color: var(--text); }

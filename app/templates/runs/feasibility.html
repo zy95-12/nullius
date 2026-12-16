@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from '_page.html' import page_head %}
 {% block title %}Feasibility · {{ job.job_id }} · Nullius{% endblock %}
-{% block crumb %}/ <a href="{{ url_for('job', job_id=job.job_id) }}">{{ job.job_id }}</a> / feasibility{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('index') }}">Runs</a> / <a href="{{ url_for('job', job_id=job.job_id, workspace=request.args.get('workspace')) }}">{{ job.job_id }}</a> / feasibility{% endblock %}
 {% block head %}
 <style>
   .feas-controls { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 18px; font-size: 13px; }
@@ -29,6 +29,7 @@
     font-family: var(--sans); font-size: 12px; font-weight: 500; line-height: 1.45; padding: .22rem .55rem; border-radius: 5px;
   }
   .tag[class*="fv-"]::before { width: 7px; height: 7px; flex: none; background: var(--outcome-color); }
+  .tag.fv-missing { color: var(--text-dim); }
   td[data-side] .badge { white-space: nowrap; display: inline-block; margin-top: 3px; }
   .feas-broke { margin: .3rem 0 0; padding-left: 1rem; }
   .feas-broke li { margin: .1rem 0; word-break: break-all; }
@@ -104,7 +105,7 @@
       <td class="faint">{% if r.verdict == 'task_broken' %}nop broke {{ r.nop.p2p_fail }} passing test{{ '' if r.nop.p2p_fail == 1 else 's' }}:<ul class="feas-broke">{% for name in r.nop.p2p_failures %}<li class="mono bad">{{ name }}</li>{% endfor %}</ul>{% else %}{{ r.why }}{% endif %}</td>
       {% if triage and triage.sides %}<td class="triage-cell">
         {%- for s in (r.nop, r.oracle) if (s.job_id, s.trial_name) in triage.rows %}{% set a = triage.rows[(s.job_id, s.trial_name)] %}{% set c = s.control %}
-        <span class="small" data-triage="{{ c }}" data-cause="{{ a.answer.choice }}" title="{{ c }}: {{ a.answer.choice }} {{ '%.0f'|format((a.p or 0) * 100) }}%{% if a.confidence is not none %}, confidence {{ '%.0f'|format(a.confidence * 100) }}%{% endif %}: {% for k, v in a.answer.probabilities.items() %}{{ k }} {{ '%.0f'|format(v * 100) }}%{{ ' · ' if not loop.last }}{% endfor %}"><span class="muted">{{ c }}</span> <strong>{{ a.answer.choice }}</strong> <span class="mono small">{{ '%.0f'|format((a.p or 0) * 100) }}%</span></span>
+        <span class="small" data-triage="{{ c }}" data-cause="{{ a.answer.choice }}" title="{{ c }}: {{ triage.cause_labels[a.answer.choice] }} {{ '%.0f'|format((a.p or 0) * 100) }}%{% if a.confidence is not none %}, confidence {{ '%.0f'|format(a.confidence * 100) }}%{% endif %}: {% for k, v in a.answer.probabilities.items() %}{{ triage.cause_labels[k] }} {{ '%.0f'|format(v * 100) }}%{{ ' · ' if not loop.last }}{% endfor %}"><span class="muted">{{ c }}</span> <strong>{{ triage.cause_labels[a.answer.choice] }}</strong> <span class="mono small">{{ '%.0f'|format((a.p or 0) * 100) }}%</span></span>
         {%- else %}{% if r.verdict != 'feasible' %}<span class="faint small">not judged</span>{% endif %}{% endfor -%}
       </td>{% endif %}
     </tr>

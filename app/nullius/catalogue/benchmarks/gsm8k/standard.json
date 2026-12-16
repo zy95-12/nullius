@@ -72,6 +72,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "model",
       "summary": "The model answers the problem in one call, using the format the paper's solutions end with ('#### <number>').\n\nThe upstream's own extract_answer and is_correct score the reply, as published.\n\nThe paper's fine-tuned models were never released, so this procedure takes any model in their place.",
       "providers": {
         "openai": "",

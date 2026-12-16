@@ -150,6 +150,35 @@ class OtherTrace(unittest.TestCase):
         self.assertEqual(spans[0]["attributes"]["tool_name"], "mem0.recall")
         self.assertEqual(spans[0]["duration_ns"], 4 * 10**9)
 
+    def test_model_only_evidence_keeps_its_identity_for_trace_and_both_judges(self):
+        from nullius.judge import state
+        other = {"key": "original", "_kind": "upstream", "answerer": "model", "label": "Model only"}
+        calls = [call(1, 2, reply={"text": "42", "usage": {"input": 10, "output": 1, "cached": 0}})]
+        traj = job.trajectory_from_exchanges([], calls, other, "m", "j/u")
+        with tempfile.TemporaryDirectory() as root:
+            trial = os.path.join(root, "u")
+            job.write_trial(trial, job="j", bench=BENCH, other=other, model="m", unit="u", t0=T, t1=T + 3,
+                            produce=(T, T + 2), score={"reward": 1.0}, exception=None, calls=calls, trajectory=traj)
+            with open(os.path.join(trial, "agent", "trace.json")) as f:
+                doc = json.load(f)
+            self.assertEqual(doc["setup"]["answerer"], "model")
+            self.assertEqual(doc["spans"][0]["name"], "Model only")
+            self.assertEqual([x["kind"] for x in doc["spans"][0]["children"]], ["llm_request"])
+            parsed = trajectory.load(os.path.join(trial, "agent", "trajectory.json"))
+            self.assertEqual(parsed.last_agent_message, "42")
+            for kind in ("trial", "failure", "final", "pair"):
+                text, cut = state.build(kind, parsed, other=parsed)
+                self.assertIn("Model only (model)", text)
+                self.assertIn("42", text)
+                self.assertFalse(cut)
+            # Rebuilding only the missing trace must use recorded identity too.
+            with open(os.path.join(root, "config.json"), "w") as f:
+                json.dump({"standard": {"kind": "upstream"}}, f)
+            os.unlink(os.path.join(trial, "agent", "trace.json"))
+            job.backfill_trace(trial, write=True)
+            with open(os.path.join(trial, "agent", "trace.json")) as f:
+                self.assertEqual(json.load(f)["setup"]["answerer"], "model")
+
     def test_nothing_recorded_is_no_trace(self):
         self.assertIsNone(timeline(events=[]))
 
@@ -236,7 +265,7 @@ class Written(unittest.TestCase):
         trial = parse.parse_trial("j", self.at)
         rows = [{k: r[k] for k in ("key", "label", "depth", "calls", "input", "output", "ttft", "duration")} for r in trial.by_role]
         self.assertEqual(rows, [
-            {"key": "agent", "label": "Agent", "depth": 0, "calls": 3, "input": 30, "output": 12, "ttft": 0.3, "duration": 1.0},
+            {"key": "agent", "label": "Answering", "depth": 0, "calls": 3, "input": 30, "output": 12, "ttft": 0.3, "duration": 1.0},
             {"key": "side", "label": "Side models", "depth": 1, "calls": 1, "input": 10, "output": 4, "ttft": None, "duration": None},
             {"key": "judge", "label": "Judge", "depth": 0, "calls": 1, "input": 10, "output": 4, "ttft": None, "duration": 3.0}])
         both = parse.by_role([trial, trial])                                  # a job's: added up, each mean over its calls

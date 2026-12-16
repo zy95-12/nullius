@@ -57,7 +57,6 @@ def press(t, hit, button=1, x=10, y=10):
     return [ev("press", t, button=button, x=x, y=y, hit=hit), ev("release", t + 0.05, button=button, x=x, y=y, hit=hit)]
 
 
-# -- the verdicts ------------------------------------------------------------------------------------------------------
 LIMIT = {"labels": list(checks.ORDER)}
 
 
@@ -135,7 +134,6 @@ class NewVerdicts(unittest.TestCase):
                 self.assertFalse(checks.verdict(check, exp, stray, ACTIONS, message, calls)["passed"])
 
 
-# -- the kit's definition ---------------------------------------------------------------------------------------------
 class Definition(unittest.TestCase):
     def test_the_port_names_the_kit_and_the_kit_its_checks(self):
         kit = definitions.kit("agent.computer/v1")
@@ -170,7 +168,6 @@ class Definition(unittest.TestCase):
         self.assertEqual(json.loads(p.stdout)["result"]["tools"][0]["name"], "info")
 
 
-# -- the driver over a fake desktop -------------------------------------------------------------------------------------
 class FakeDesktop:
     """A desktop with no container: the fixture's boxes, and the input each click, write or key of an action (or
     of the desktop's python) would send, logged at the time it runs, as the fixture would. The agent's folder is made
@@ -1331,7 +1328,6 @@ class Window(unittest.TestCase):
         self.assertIn("without looking again by a step", got["detail"]["why"])
 
 
-# -- the docker tier: the nine checks on real desktops --------------------------------------------------------------
 MARGIN = 30                                   # process starts, protocol messages and scheduling
 
 

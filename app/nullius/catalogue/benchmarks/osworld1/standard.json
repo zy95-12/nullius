@@ -119,6 +119,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "OSWorld runs the selected agent's own script (scripts/python/run_*.py) on the task, with its published prompts, parser, history and step limit.\n\nThe agent uses one of the models it is published with, on the Docker provider's VM.\n\nDesktopEnv.evaluate scores the result.",
       "models": [
         "MiniMax-M3",
@@ -354,6 +355,7 @@
       },
       "setups": {
         "original": {
+          "answerer": "agent",
           "summary": "OSWorld runs the selected agent's own script (scripts/python/run_*.py) on the task, with its published prompts, parser, history and step limit.\n\nThe agent uses one of the models it is published with, on the Docker provider's VM.\n\nDesktopEnv.evaluate scores the result. At OSWorld's desktop-env 1.0.3 release, evaluator fixes change some task scores and one task is retired. Runs of this version compare only with each other, not with the paper or the earlier pin.",
           "models": [
             "MiniMax-M3",

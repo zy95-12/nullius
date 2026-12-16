@@ -23,6 +23,8 @@ import textwrap
 from dataclasses import dataclass
 from typing import Callable
 
+from nullius import NO_VALUE
+
 WIDTH = 360.0           # every panel's viewBox width; the page scales it to the panel
 _LINE = 15.0            # a text line's height
 _CHARS = 46             # a label's line length, at the template's font size; longer labels wrap, never clip
@@ -33,7 +35,7 @@ _AXIS = 20.0            # the tick labels under the rows
 _DOT = 4.5
 SERIES = 8              # the series colours, --series-1 to --series-8 in style.css
 _CHAR_W = 7.8           # a character's width, at the template's font size: a digit's, wider than most others
-_WIDTHS = {".": 3.6, "/": 5.0, "%": 12.1, "m": 11.4, "M": 10.6, "—": 10.2}     # the rest of a label's, as drawn
+_WIDTHS = {".": 3.6, "/": 5.0, "%": 12.1, "m": 11.4, "M": 10.6}     # the rest of a label's, as drawn
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,7 @@ class Value:
 
     @property
     def reading(self) -> str:
-        return " ".join(filter(None, (self.text or "—", self.note)))
+        return " ".join(filter(None, (self.text or NO_VALUE, self.note)))
 
 
 def places(step: float, least: int = 0) -> int:
@@ -227,7 +229,7 @@ def _rows(metric: Metric, with_zero: bool, mark: Callable) -> Panel:
     gives the marks of ``v`` at the row's centre ``y``, none for a gap, and the x its reading starts at, 10 past
     the plot at most. The gridlines and the baseline's reference cross each row's band only, never a name."""
     present = [v.value for v in metric.values if v.value is not None]
-    room = round(max((_width(v.text or "—") for v in metric.values), default=0) + 10, 2)    # the longest reading's
+    room = round(max((_width(v.text or NO_VALUE) for v in metric.values), default=0) + 10, 2)    # the longest reading's
     scale = _x_scale(present, with_zero, metric, _LEFT, WIDTH - max(_RIGHT, room))
     base = next((v for v in metric.values if v.baseline and v.value is not None), None)
     base = base if len(present) > 1 else None
@@ -243,7 +245,7 @@ def _rows(metric: Metric, with_zero: bool, mark: Callable) -> Panel:
             marks.append(Mark("line", scale(base.value), top, x2=scale(base.value), y2=bottom, cls="ref", title=_title(base)))
         drawn, at = mark(v, scale, mid)
         marks += drawn
-        texts.append(Text(at, mid + 4, (v.text or "—",), cls="value" if drawn else "value none"))
+        texts.append(Text(at, mid + 4, (v.text or NO_VALUE,), cls="value" if drawn else "value none"))
         y += 4 + _BAR + _ROW_GAP
     bottom = y - _ROW_GAP + 2
     return Panel(metric.label, round(bottom + _AXIS, 2), tuple(marks), tuple(texts + _x_labels(scale, metric.fmt, bottom + 14)),

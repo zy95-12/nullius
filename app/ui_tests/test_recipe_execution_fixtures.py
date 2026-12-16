@@ -1,4 +1,3 @@
-"""Recipe compilation and execution fixtures."""
 import json
 import os
 from pathlib import Path

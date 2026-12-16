@@ -891,6 +891,19 @@ def job_index(ws: Workspace) -> dict:
             for d, e in data.items() if isinstance(e, dict)}
 
 
+def holding_job(home_dir: str, job_id: str) -> list:
+    """The workspaces that hold the job *job_id*, or the folder a view ``<folder>~<agent>``
+    is of; most recently opened first. Its index tells, of a folder still there, no job read;
+    the folder names under its roots for one never read, which has none."""
+    ids = {job_id, job_id.rsplit("~", 1)[0]}
+
+    def holds(ws):
+        if os.path.isfile(_index_path(ws)):
+            return any(e.get("job_id") in ids and os.path.isdir(d) for d, e in job_index(ws).items())
+        return readable(ws) and any(os.path.basename(d) in ids for d in parse.find_job_dirs(walked(ws)))
+    return [ws for ws in list_all(home_dir) if holds(ws)]
+
+
 def _noted_head(job_dir: str, sig, index: dict) -> str | None:
     """The head *index* noted for *job_dir* while its signature was *sig*."""
     entry = index.get(job_dir)

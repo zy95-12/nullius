@@ -2,7 +2,7 @@
 {% from '_page.html' import page_head %}
 {% from 'traces/_attempts.html' import attempt_tabs, attempt_count %}
 {% block title %}{{ trial.task_base }}, all attempts · Nullius{% endblock %}
-{% block crumb %}/ <a href="{{ url_for('job', job_id=job.job_id) }}">{{ job.job_id }}</a> / {{ trial.task_base }}{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('index') }}">Runs</a> / <a href="{{ url_for('job', job_id=job.job_id, workspace=request.args.get('workspace')) }}">{{ job.job_id }}</a> / <a href="{{ url_for('trial', job_id=job.job_id, trial_name=trial.trial_name, workspace=request.args.get('workspace')) }}">{{ trial.task_base }}</a> / attempts{% endblock %}
 {% block body %}
 {% set workspace = request.args.get('workspace') %}
 {# the head of an attempt's page (traces/trial.html): the name and the tabs, so a tab
@@ -18,7 +18,7 @@
 <table class="grid attempt-table">
   <thead><tr>
     <th>Attempt</th><th>Outcome</th>{% if job.retries %}<th class="num">Retries</th>{% endif %}<th class="num">Reward</th><th class="num">Tokens</th>
-    <th class="num">Agent</th><th class="num">Total</th>
+    <th class="num">Execution</th><th class="num">Total</th>
   </tr></thead>
   <tbody>
   {% for a in attempts.trials %}
@@ -32,10 +32,10 @@
       {%- if t.score is not none %} <span class="badge trial-score">{{ '%.2f'|format(t.score) }}</span>{% endif %}
       {%- if t.exception_type %} <span class="mono faint small">{{ t.exception_type }}</span>{% endif %}</td>
     {% if job.retries %}<td class="num">{% if t.n_retries %}{{ t.n_retries }}<span class="faint">/{{ job.retries }}</span>{% else %}<span class="faint">0/{{ job.retries }}</span>{% endif %}</td>{% endif %}
-    <td class="num">{{ '—' if t.reward is none else ('%g'|format(t.reward) if t.reward in (0, 1) else '%.2f'|format(t.reward)) }}</td>
+    <td class="num">{{ NO_VALUE if t.reward is none else ('%g'|format(t.reward) if t.reward in (0, 1) else '%.2f'|format(t.reward)) }}</td>
     <td class="num">{{ used|tokens(job.kind) }}</td>
-    <td class="num">{{ t.dur_agent|secs }}</td>
-    <td class="num">{{ t.dur_total|secs }}</td>
+    <td class="num nowrap">{{ t.dur_agent|secs }}</td>
+    <td class="num nowrap">{{ t.dur_total|secs }}</td>
   </tr>
   {% endfor %}
   {% endfor %}

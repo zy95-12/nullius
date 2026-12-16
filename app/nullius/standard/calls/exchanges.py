@@ -86,7 +86,8 @@ def _picture(text: str, media: Optional[str] = None, text_only: bool = False) ->
         b64 = "".join(b64.split())
         b64 += "=" * (-len(b64) % 4)
     try:
-        raw = base64.b64decode(b64, altchars=b"-_" if text_only else None, validate=True)
+        # The strict decoder accepts ASCII text directly, without copying it to bytes first.
+        raw = base64.b64decode(b64, altchars=b"-_", validate=True) if text_only else binascii.a2b_base64(b64, strict_mode=True)
     except (binascii.Error, ValueError):
         return None
     # the alphabet alone, padding at the end only (validate): every whole group encodes back to itself, so the
@@ -113,7 +114,7 @@ def _mark(found: dict, kind: str, raw: bytes, form: str) -> dict:
 def _lift(v, found: dict, text_only: bool = False):
     """``v`` with each inline picture replaced by its mark, the picture in ``found`` by its hash."""
     if isinstance(v, str):
-        p = _picture(v, text_only=text_only) if v.lower().startswith("data:image/") else None
+        p = _picture(v, text_only=text_only)
         return _mark(found, *p) if p else v
     if isinstance(v, list):
         return [_lift(x, found, text_only) for x in v]
@@ -161,17 +162,17 @@ def _text_body(text: str) -> str:
     return text
 
 
-def split(req: dict, found: dict, parts: dict, text_only: bool = False) -> dict:
+def split(req: dict, found: dict, parts: dict, text_only: bool = False, known=()) -> dict:
     """A request's ``sent``: each part by its hash, the rest as it was. ``parts`` gains each part's
-    stored line by hash, ``found`` each picture's (type, bytes)."""
+    stored line by hash, ``found`` each picture's (type, bytes), except for parts already stored."""
     sent = {}
     for k, v in req.items():
         if k not in PART_FIELDS:
             sent[k] = _lift(v, found, text_only)
         elif isinstance(v, list):
-            sent[k] = {"parts": [_part(x, found, parts, text_only) for x in v]}
+            sent[k] = {"parts": [_part(x, found, parts, text_only, known) for x in v]}
         elif isinstance(v, (str, dict)):
-            sent[k] = {"part": _part(v, found, parts, text_only)}
+            sent[k] = {"part": _part(v, found, parts, text_only, known)}
         else:
             sent[k] = {"as_sent": _lift(v, found, text_only)}
     return sent
@@ -186,12 +187,13 @@ def part_hashes(v) -> Optional[List[str]]:
     return [v["part"]] if isinstance(v, dict) and set(v) == {"part"} and isinstance(v["part"], str) else None
 
 
-def _part(x, found: dict, parts: dict, text_only: bool = False) -> str:
+def _part(x, found: dict, parts: dict, text_only: bool, known) -> str:
     mine = {}
     text = json.dumps(_lift(x, mine, text_only), separators=(",", ":"))
     h = hashlib.sha256(text.encode()).hexdigest()
-    parts[h] = '{"sha256":"%s","part":%s}' % (h, text)
-    found.update(mine)
+    if h not in known:                          # _keep writes a part's pictures before adding its hash
+        parts[h] = '{"sha256":"%s","part":%s}' % (h, text)
+        found.update(mine)
     return h
 
 
@@ -228,7 +230,7 @@ class Store:
                 line["sent_body"] = _cut_key(raw.decode("utf-8", "replace"), self.keys)
                 line["error"] = "the request's body is not a JSON object: it is kept whole, not by part"
             else:
-                line["sent"] = split(_cut_key(req, self.keys) if held else req, found, parts, self.mode == "text")
+                line["sent"] = split(_cut_key(req, self.keys) if held else req, found, parts, self.mode == "text", self.parts)
             if held:
                 line["key_cut"] = True
             line["headers"] = _cut_key(headers, self.keys)
@@ -238,7 +240,7 @@ class Store:
                 line["reply"]["body"] = _text_body(line["reply"]["body"])
                 if "sent_body" in line:
                     line["sent_body"] = _text_body(line["sent_body"])
-            text = json.dumps(line)
+            text = json.dumps(line, separators=(",", ":"))
             self._keep(tag, head, text, parts, found)
         except Exception as e:                   # nothing of the store may reach the caller's reply
             self._failed(tag, head, e)
@@ -247,20 +249,23 @@ class Store:
         with self.lock:
             new_parts = "".join(p + "\n" for h, p in parts.items() if h not in self.parts)
             new_blobs = [(h, kind, raw) for h, (kind, raw) in found.items() if h not in self.blobs] if self.mode == "whole" else []
-            paths = [os.path.join(self.dir, name) for name in [tag + ".jsonl"] + ([PARTS] if new_parts else [])]
-            marks = sum(len(HEADER) for path in paths if not os.path.exists(path) or not os.path.getsize(path))
+            # One size check per file under the write lock covers both the schema mark and rollback.
+            name = tag + ".jsonl"
+            before = self._length(name)
+            parts_before = self._length(PARTS) if new_parts else None
+            marks = len(HEADER) * ((before == 0) + (parts_before == 0))
             if self.cut or self.size + marks + len(new_parts) + sum(len(raw) for _, _, raw in new_blobs) + len(text) + 1 > self.bound:
                 self.cut = True
-                self._append(tag + ".jsonl", json.dumps(dict(head, cut=f"the store reached its bound of {self.max_mb} MB: "
-                                                                        "this call and every later one are not kept")) + "\n")
+                reason = f"the store reached its bound of {self.max_mb} MB: this call and every later one are not kept"
+                self._append(name, json.dumps(dict(head, cut=reason)) + "\n", before)
                 return
             for h, kind, raw in new_blobs:       # what a line names is written before it
                 self._put(os.path.join(BLOBS, f"{h}.{EXT[kind]}"), raw)
                 self.blobs.add(h)
             if new_parts:
-                self._append(PARTS, new_parts)
+                self._append(PARTS, new_parts, parts_before)
                 self.parts.update(parts)
-            self._append(tag + ".jsonl", text + "\n")
+            self._append(name, text + "\n", before)
 
     def _failed(self, tag: str, head: dict, e: Exception) -> None:
         try:
@@ -270,11 +275,18 @@ class Store:
         except Exception:
             pass                                 # a full disk: the call record still says the call
 
-    def _append(self, name: str, text: str) -> None:
-        os.makedirs(self.dir, exist_ok=True)
+    def _length(self, name: str) -> int:
+        try:
+            return os.path.getsize(os.path.join(self.dir, name))
+        except FileNotFoundError:
+            return 0
+
+    def _append(self, name: str, text: str, before: Optional[int] = None) -> None:
         path = os.path.join(self.dir, name)
-        before = os.path.getsize(path) if os.path.exists(path) else 0
+        if before is None:
+            before = self._length(name)
         if not before:
+            os.makedirs(self.dir, exist_ok=True)
             text = HEADER + text                 # a new file begins with the mark of its format
         try:
             with open(path, "a") as f:

@@ -1,9 +1,9 @@
 # Evaluate DigitalMate through its cloud client
 
 Select `digitalmate@main-evaluation-v1` to use DigitalMate's installed
-`dm_evaluation.acp` client. The catalogue pins the DM revision that merged
-the evaluation client in openJiuwen-ai/DigitalMate#5092. The normal install
-runs the product's runtime preparer. Each ACP session starts an isolated Hive
+`dm_evaluation.acp` client. The catalogue pins DM revision `f450534b`, which includes the
+evaluation client and session MCP support. The normal install
+runs the product's runtime preparer. By default an ACP session starts an isolated Hive
 trial. DM reports committed replies and terminal status. Nullius keeps the ACP
 events and passes the last distinct message to the benchmark's scorer.
 
@@ -14,12 +14,12 @@ Nullius first. Use the deployment's search provider (`keenable_public` or
 ```sh
 nullius standard run gaia digitalmate@main-evaluation-v1 --backend container \
   --dataset gaia-validation --units questions.txt --model MODEL --provider PROVIDER \
-  --option search_provider=keenable_public --regression
+  --option search_provider=keenable_public
 ```
 
-`--regression` permits a comparison before port conformance.
-The job records the missing proofs in `config.json`. Running a comparison
-grants no port proof. To test a different DM revision, call
+Existing DigitalMate scripts may still pass `--regression`. It has no effect.
+Kit scores are separate from compatibility checks. A comparison grants no
+port proof. To test a different DM revision, call
 `evaluation_prepare.py --dm-commit SHA --source CLONE --catalogue NEW_DIRECTORY`
 with Nullius on the Python path, then run with `NULLIUS_CATALOGUE=NEW_DIRECTORY`.
 The caller selects the revision and the units.
@@ -40,7 +40,7 @@ outside the agent's prompt, workspace and MCP service state.
 | Operation | Boundary and acceptance requirement |
 | --- | --- |
 | Conversation | ACP `session/new`, then `session/prompt`; score the last distinct committed reply, never diagnostics |
-| Tools | ACP `session/new.mcpServers`; nonempty servers currently receive `MCP_NOT_DEPLOYED` from the pinned product client |
+| Tools | ACP `session/new.mcpServers` requires the deployment’s explicit MCP policy and approved scripts |
 | Workspace | ACP `cwd` and resource links use DM's public file transfer; bounded flat files only, never a mount of cloud-private state |
 | Memory | `cap.memory/v1` needs a product-owned `add {session}` and `recall {question,date} -> {memory}`; conversation history proves neither operation |
 | Terminal state | `end_turn` requires a completed cloud request; failure and timeout retain their delivered replies and remain distinct from completion |
@@ -54,14 +54,14 @@ missing product operation.
 
 ## Isolation and benchmark compatibility
 
-One ACP session currently starts a fresh local Hive instance with its own home,
+By default an ACP session starts a fresh local Hive instance with its own home,
 DB, journal and process group. Its receipt records `local_state_fresh` and
 `external_memory_verified=false`. A new instance does not prove external memory
 was reset. There is no public family snapshot/restore operation in this client.
 
 | Driver | What must hold before acceptance |
 | --- | --- |
-| GAIA | Task and attachment only reach DM; use the official scorer, record missing proofs and check terminal and relay evidence |
+| GAIA | Task and attachment only reach DM; use the official scorer, check terminal and relay evidence |
 | PAST-Bench | Dynamic MCP tools reach DM; a new conversation preserves the same family's learned state; paired evaluation branches restore the same post-learning state |
 | LongMemEval | Native DM ingestion and retrieval satisfy `cap.memory/v1`; each question has isolated state; only retrieved memory reaches the official reader |
 

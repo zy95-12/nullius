@@ -15,7 +15,7 @@ from html import unescape
 from unittest.mock import patch
 
 from nullius import workspace
-from nullius.judge import store
+from nullius.judge import reconcile, store
 from tests.test_feasibility import write_job
 from tests.test_reconcile import record
 from .test_routes import web
@@ -99,7 +99,10 @@ class ReconcilePage(unittest.TestCase):
         self.assertEqual([(t.trial_name, t.outcome, t.reward) for t in self.job.trials], before)
         self.assertIn('href="/trial/r-agent/odd__x"', self.get("/job/r-agent")); self.assertEqual(self.job.counts["unknown"], 1)   # the job page still counts it unknown
         # the join is stated on the page, non-correspondence included
-        self.assertIn("no correspondence: not comparable", text); self.assertIn("agent_error · verifier_disagrees · task_ambiguous", text)
+        self.assertIn("no correspondence: not comparable", text); self.assertIn("Agent error · Verifier disagrees · Task ambiguous", text)
+        for key in {c for opts in reconcile.COMPATIBLE.values() for c in opts}:            # causes by name; keys only in attributes
+            self.assertNotIn(key, text, key)
+        self.assertIn('<strong title="agent_error">Agent error</strong>', html)
         self.assertIn("These are suggestions; the recorded outcome remains Unknown", text); self.assertIn("The recorded outcome never changes", text)
 
     def test_an_earlier_vocabulary_is_badged_against_the_current_version_not_a_literal(self):
@@ -107,8 +110,9 @@ class ReconcilePage(unittest.TestCase):
         badge = 'title="Judged under an earlier question vocabulary"'
         self.assertNotIn(badge, self.get("/job/r-agent/reconcile"))                       # asked under the current version
         from nullius.judge import questions
+        current = questions.VERSION
         with patch.object(questions, "VERSION", "judgement.questions.v99"), \
-             patch.object(questions, "EARLIER", ("judgement.questions.v2",) + questions.EARLIER):   # a later bump keeps v2 readable
+             patch.object(questions, "EARLIER", (current,) + questions.EARLIER):   # a later bump keeps the current records readable
             html = self.get("/job/r-agent/reconcile")
         self.assertIn(badge, html)
 

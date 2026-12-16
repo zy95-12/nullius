@@ -93,11 +93,14 @@ link and the agent's own docs, find, in this order:
    project lists? Note its package, latest release and date, and whether it
    pins the agent's core or takes a range.
 3. **Without ACP:** its own non-interactive command (a `run`, `exec` or
-   `--print` mode that takes the task and exits). It can then offer only
-   `agent.task/v1`, `agent.workspace/v1` and `agent.search/v1`; say so.
+   `--print` mode that takes the task and exits), `start.command`. It offers
+   `agent.task/v1`, `agent.workspace/v1` and `agent.search/v1`; the MCP ports
+   too when its commands read the session's MCP servers from `{mcp}`, and
+   `agent.conversation/v1` with `start.resume`, the next prompt of the same
+   session. Say which.
 4. **Its model client:** which variables or config file set its endpoint,
    key and model; which APIs it speaks (`chat`, `responses`, `messages`).
-5. **Licence**, and whether it has a CLI of its own (for fidelity).
+5. **Licence**, and whether it has a CLI of its own (a second way to run it).
 
 Say the route in one line before going on: `<agent> -> ACP itself | adapter
 <package>@<version> | command template`. With no ACP, no adapter and no
@@ -166,10 +169,14 @@ contents):
   upstream has, same name; `default` leaves it unset. Proof: the relay's
   `calls.jsonl`.
 - `summary`, the agent's and each option's: one short sentence (a tooltip).
-- `fidelity.command`: its own non-interactive command, carrying `{prompt}`,
-  when it has a CLI.
-- Omit `offers` and `proven`: `cli conform` writes the generated evidence in
-  `proofs.json`, beside the definition. Never copy another entry's proof file.
+- A CLI beside ACP: `start.command` (and `start.resume`) as in step 3. A run
+  then takes either way (`--option way=cli`), each with kit scores of its own;
+  else `fidelity.command`, carrying `{prompt}`, for fidelity alone.
+- `lacks`, per way: the ports that way's own code drops, read in its pinned
+  source (an adapter that stores the session's MCP servers and never passes
+  them on, MCP images turned into text). Never from a kit that scored 0.
+- Omit `offers` and `proven`: its ports follow from `start`; `cli conform` writes
+  each kit's score in `proofs.json`, beside the definition. Never copy another entry's proof file.
 
 Then `cli check` - no problems.
 
@@ -185,7 +192,8 @@ run only if your instructions already say yes.
 
 1. `cli conform KEY --model <cheap model> --unsandboxed` (or `--backend
    docker`): every kit it can take; `--port PORT` for one kit, `--attempts 3`
-   to hold a flaky check by the majority.
+   to hold a flaky check by the majority. With ACP and a CLI, again with
+   `--option way=cli` for the CLI's.
 2. **The relay saw its calls:**
    `cat jobs_standard/*__kit__*__<key>*/*/agent/calls.jsonl | head -3`. Empty
    means it called its vendor directly: declare the relay as a provider of
@@ -228,7 +236,7 @@ the one a bare key names - ask first.
 agent <key>: <offered | not yet>   route: <ACP itself | adapter pkg@ver | command>
 destination: <personal catalogue folder | bundled contribution folder>
 pins: <install, core>      relay: <n calls seen | empty: why>
-proven: <port passed n/n, ...>      fidelity: <same | differs: fields | no CLI>
+kits: <port passed n/n | failed n/n, ...>      fidelity: <same | differs: fields | no CLI>
 trial: <job name>  <n> units  <result>  <tokens, cost>
 ours: <file: what it does, why the upstream could not>, ...   (or: none beyond agent.json)
 ```

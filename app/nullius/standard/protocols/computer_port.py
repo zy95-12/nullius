@@ -206,8 +206,22 @@ def tools(screen):
     ]
 
 
+# OpenAI and Anthropic take a function's parameters only as a plain object, refusing an anyOf, oneOf, allOf, not or
+# condition at its top: the list leaves those out, each tool's description says them, and ``checked`` holds a call to
+# the whole schema
+TOP_RULES = ("anyOf", "oneOf", "allOf", "not", "if", "then", "else")
+
+
 def listed(screen) -> list:
-    return [{"name": n, "description": d, "inputSchema": s} for n, d, s in tools(tuple(screen))]
+    out = []
+    for n, d, s in tools(tuple(screen)):
+        s = {k: v for k, v in s.items() if k not in TOP_RULES}
+        if n == "upload":
+            # the rule of data's last group (B64_LAST), beside its length and pattern, makes OpenAI's Responses API
+            # answer HTTP 500 to a call that leaves strict unsaid: listed without it, checked with it
+            s["properties"] = dict(s["properties"], data={k: v for k, v in s["properties"]["data"].items() if k != "anyOf"})
+        out.append({"name": n, "description": d, "inputSchema": s})
+    return out
 
 
 def _framed(named, got):

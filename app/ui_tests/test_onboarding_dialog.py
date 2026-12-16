@@ -1,7 +1,8 @@
 """The first-open question, run under Node with a small stand-in DOM: Tab stays on its two buttons,
 Escape answers as No does, and the focus goes back where it was. The First steps panel closes on Escape
 from its toggle or from inside it, the focus on its toggle. A tour stop keeps Tab on its two buttons,
-Escape skips the tour, and a link the window does not show gives way to the page, which the panel uncovers."""
+Escape skips the tour, a narrow window opens its drawer for a rail stop, and a link the window does not show
+gives way to the page, which the panel uncovers."""
 import json
 from pathlib import Path
 import shutil
@@ -93,7 +94,7 @@ class El {
   setAttribute() {}
   querySelector(s) { return this.c.find(b => s === '[data-t=' + b.dataset.t + ']') || null; }
   querySelectorAll(s) { return s === 'button' ? this.c : []; }
-  closest(s) { return s === '[data-t]' && this.dataset?.t ? this : null; }
+  closest(s) { return s === '#side' ? (this === link && given.rail ? side : null) : s === '[data-t]' && this.dataset?.t ? this : null; }
   addEventListener(t, f) { (this.on[t] ||= []).push(f); }
   getBoundingClientRect() { return this.rect; }
   getClientRects() { return [this.rect]; }
@@ -105,13 +106,18 @@ class El {
 }
 const main = new El('main', box(0, 56, 390, 900)), link = given.link && new El('a', box(...given.link)), keys = [];
 const shown = name => document.body.c.filter(e => e.className === name && !e.removed);
+// a narrow window's rail: a drawer its menu button opens, which then shows the link, and which Escape closes first
+let drawer = false;
+const side = {classList: {contains: c => c === 'drawer-open' && drawer}};
+const menu = {getClientRects: () => given.rail ? [1] : [], click() { drawer = true; link.rect = box(11, 234, 212, 272); }};
+if (given.rail) keys.push(e => { if (drawer && e.key === 'Escape') { e.preventDefault(); drawer = false; } });
 global.document = {currentScript: {dataset: {state: '/onboarding', tour: JSON.stringify([{url: '', sel: '#link', k: 'Runs', h: '', p: ''}])}},
-  body: new El('body'), getElementById: id => id === 'main-content' ? main : null,
+  body: new El('body'), getElementById: id => id === 'main-content' ? main : id === 'rail-open' ? menu : null,
   querySelector: s => s === '#link' ? link : s === '.onb-pop' ? shown('onb-pop')[0] || null : null,
   querySelectorAll: s => s === '.onb-spot, .onb-pop' ? [...shown('onb-spot'), ...shown('onb-pop')] : [],
   addEventListener: (t, f) => { if (t === 'keydown') keys.push(f); }, createElement: tag => new El(tag)};
 Object.assign(global, {innerWidth: 390, innerHeight: 844, localStorage: store(), sessionStorage: store(), location: {pathname: '/', search: '', href: '/'},
-  addEventListener() {}, matchMedia: () => ({matches: !!given.narrow}), ResizeObserver: class { observe() {} disconnect() {} },
+  addEventListener() {}, matchMedia: () => ({matches: !!given.narrow}), ResizeObserver: class { observe() {} disconnect() {} }, setTimeout: f => f(),
   nulliusFetch: () => Promise.resolve({ok: true, json: () => ({sections: []})})});
 localStorage.setItem('nullius-onboarding', JSON.stringify({asked: true, open: !!given.open}));
 sessionStorage.setItem('onb-tour', '0');
@@ -120,12 +126,12 @@ setImmediate(() => {
   const spot = shown('onb-spot')[0], pop = shown('onb-pop')[0], at = () => document.activeElement?.dataset?.t;
   const press = (key, shiftKey, target = document.activeElement || document.body) => { const e = {key, shiftKey, target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }}; keys.forEach(f => f(e)); return e; };
   const left = parseFloat(spot.style.left);
-  const out = {spot: [left, parseFloat(spot.style.top), left + parseFloat(spot.style.width)], open: JSON.parse(localStorage.getItem('nullius-onboarding')).open, first: at(), tabs: []};
+  const out = {spot: [left, parseFloat(spot.style.top), left + parseFloat(spot.style.width)], open: JSON.parse(localStorage.getItem('nullius-onboarding')).open, first: at(), tabs: [], drawer};
   if (given.page_keys) Object.assign(out, {page: ['Tab', 'Escape'].map(k => press(k, false, main).defaultPrevented), still: shown('onb-pop').length});   // from a control the page opened
   for (const shift of [false, false, false, true, true, true]) { const e = press('Tab', shift); out.tabs.push([at(), e.defaultPrevented]); }
   if (given.end === 'escape') press('Escape', false);
   else pop.on.click.forEach(f => f({target: pop.querySelector('[data-t=skip]')}));
-  Object.assign(out, {shown: shown('onb-pop').length, tour: sessionStorage.getItem('onb-tour'), state: JSON.parse(localStorage.getItem('nullius-onboarding'))});
+  Object.assign(out, {shown: shown('onb-pop').length, tour: sessionStorage.getItem('onb-tour'), closed: !drawer, state: JSON.parse(localStorage.getItem('nullius-onboarding'))});
   process.stdout.write(JSON.stringify(out));
 });
 '''
@@ -183,6 +189,11 @@ class TourStop(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(stop(link)["spot"], spot)
         self.assertEqual(stop([11, 850, 212, 888], scrolled=[11, 790, 212, 828])["spot"], [5, 784, 218])   # a rail taller than the window scrolls to it
+
+    def test_a_narrow_window_opens_its_drawer_for_a_rail_stop_and_escape_closes_both(self):
+        out = stop(self.DRAWER, "escape", rail=True)
+        self.assertEqual((out["drawer"], out["spot"]), (True, [5, 228, 218]))           # the link, in the open drawer
+        self.assertEqual((out["closed"], out["shown"], out["tour"]), (True, 0, None))  # Escape from the stop, though the drawer took it first
 
     def test_where_the_panel_covers_the_page_it_steps_aside_for_it(self):
         self.assertIs(stop(self.DRAWER, narrow=True, open=True)["open"], False)

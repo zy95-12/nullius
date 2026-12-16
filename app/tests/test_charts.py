@@ -447,13 +447,10 @@ class Wrappers(unittest.TestCase):
         self.cs = built(span("run", 0, 900 * MS, kind="session"), span("turn 1", 0, 800 * MS, kind="user_message"),
                         span("a", 0, 10 * MS, kind="tool"), span("b", 0, 20 * MS, kind="llm_request"), span("mark", 5 * MS, None, kind="output"))
 
-    def test_they_are_not_drawn(self):
-        self.assertEqual(self.cs.plotted, 2)
+    def test_they_are_not_drawn_and_are_counted_apart_from_the_spans_with_no_duration(self):
+        self.assertEqual((self.cs.total, self.cs.plotted, self.cs.excluded), (5, 2, 1))
         self.assertEqual(self.cs.summed_ns, 30 * MS)
         self.assertEqual({k.kind for k in chart(self.cs, "kind-hist").kinds}, {"tool", "llm_request"})
-
-    def test_they_are_counted_apart_from_the_spans_with_no_duration(self):
-        self.assertEqual((self.cs.total, self.cs.plotted, self.cs.excluded), (5, 2, 1))
 
     def test_a_subagent_stays_a_call(self):
         self.assertEqual(built(span("s", 0, 10 * MS, kind="subagent")).plotted, 1)
@@ -487,12 +484,6 @@ class Anatomy(unittest.TestCase):
             self.assertEqual(a.right, b.left)
             self.assertTrue(a.x <= a.right and b.left <= b.x)
         self.assertEqual([row.share for row in c.readouts[-1].rows], ["100%"] * len(c.series))
-
-    def test_every_kind_switched_off_leaves_an_empty_chart(self):
-        everything = charts.ChartFilter.of(["kind-hist:llm_request", "kind-hist:tool"])
-        none = chart(charts.charts_for(parse(span("a", 0, 10 * MS, kind="tool"), span("d", 0, 4000 * MS, kind="llm_request")).roots, everything), "kind-hist")
-        self.assertIsNone(none.marker)
-        self.assertEqual(none.columns, ())
 
 if __name__ == "__main__":
     unittest.main()

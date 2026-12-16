@@ -50,7 +50,7 @@ class Definitions(unittest.TestCase):
             self.assertEqual(b["proven"][ds["id"]]["oracle"]["units"], ds["units"])
         cat = catalog.load()
         self.assertEqual([(d.key, d.tasks) for d in cat.datasets_of(cat.benchmark("gsm8k"))], [("test", 1319), ("platinum", 1209)])
-        self.assertEqual(cat.tasks_of(cat.benchmark("gsm8k")), ("1,319", "tasks"))       # one set of problems, not their sum
+        self.assertEqual(cat.tasks_of(cat.benchmark("gsm8k")), ("1\u202f319", "tasks"))       # one set of problems, not their sum
 
     def test_a_setup_that_says_comparable_must_say_it_as_a_boolean(self):
         b = definitions.get("benchmark", "gsm8k")

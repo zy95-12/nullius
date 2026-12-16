@@ -12,7 +12,7 @@ GSMA's eight telecom tests, from 3GPP standards and maths to 5G root-cause analy
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>20588</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2310.15051">TeleQnA: A Benchmark Dataset to Assess Large Language Models Telecommunications Knowledge</a>, arXiv · 2023</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>task/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>task/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -47,7 +47,7 @@ GSMA's eight telecom tests, from 3GPP standards and maths to 5G root-cause analy
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `open-telco` | Original · No agent · Any of your choice | `difficulty`, `eval_type`, `subject`, `task_id`, `temperature` |
+| `open-telco` | Model only · Any of your choice | `difficulty`, `eval_type`, `subject`, `task_id`, `temperature` |
 
 ## Options
 

@@ -93,6 +93,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "One of MyPCBench's own agents as published (run_mypcbench.py), with its own prompts, tools and 100 steps, asking a model it is published with.",
       "models": [
         "claude-opus-4-6",

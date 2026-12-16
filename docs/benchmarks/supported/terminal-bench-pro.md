@@ -12,7 +12,7 @@ Terminal tasks in a container, in eight balanced categories.
 <tr><th>Runs on</th><td>Nullius, Harbor</td></tr>
 <tr><th>Tasks</th><td>200</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2512.24873">Let It Flow: Agentic Crafting on Rock and Roll, Building the ROME Model within an Open Agentic Learning Ecosystem</a>, arXiv · 2025</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets

@@ -12,7 +12,7 @@ Personal-assistant tasks on one person's desktop: 17 logged-in web apps, mail an
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>184</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2606.16748">MyPCBench: A Benchmark for Personally Intelligent Computer-Use Agents</a>, arXiv · 2026</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>computer/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>computer/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -31,8 +31,8 @@ Personal-assistant tasks on one person's desktop: 17 logged-in web apps, mail an
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `mypcbench@937ec49` (default) | Original · its own agents · Like the paper or Any of your choice | `agent`, `computer`, `max_steps`, `pause`, `reasoning_effort`, `vm_image`, `vm_provider` |
-| `mypcbench@paper-release` | Original · its own agents · Like the paper or Any of your choice | `agent`, `computer`, `max_steps`, `pause`, `reasoning_effort`, `vm_image`, `vm_provider` |
+| `mypcbench@937ec49` (default) | its own agents · Like the paper or Any of your choice | `agent`, `computer`, `max_steps`, `pause`, `reasoning_effort`, `vm_image`, `vm_provider` |
+| `mypcbench@paper-release` | its own agents · Like the paper or Any of your choice | `agent`, `computer`, `max_steps`, `pause`, `reasoning_effort`, `vm_image`, `vm_provider` |
 
 - `key@version`: a revision of the definition and driver; a recipe pins one, the builder offers the default.
 

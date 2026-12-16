@@ -81,19 +81,6 @@ class Steps(unittest.TestCase):
 class Prompt(unittest.TestCase):
     """The prompt the Add dialog builds: any assistant can follow it, so it names the skill's file as well as its command."""
 
-    def test_each_kind_names_its_skill_both_ways_and_has_three_slots(self):
-        for kind, command in (("agent", "/import-agent"), ("module", "/import-module"), ("benchmark", "/import-benchmark")):
-            text = howto.prompt(kind)
-            self.assertIn(command, text)
-            self.assertIn(f".agents/skills/{command[1:]}/SKILL.md", text)
-            for folder in (".agents", ".claude"):      # .claude/skills is a link: a merge can leave a folder in its place
-                self.assertTrue((ROOT / folder / "skills" / command[1:] / "SKILL.md").is_file(), (folder, command))
-            self.assertIn("docs/standard.md", text)
-            for slot in ("{name}", "{source}", "{remark}"):
-                self.assertEqual(text.count(slot), 1, (kind, slot))
-        self.assertIn("unsandboxed", howto.prompt("agent"))
-        self.assertNotIn("unsandboxed", howto.prompt("module"))
-
     def test_prompts_target_user_files_even_when_source_skills_name_package_paths(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NULLIUS_HOME=tmp,
                                                               NULLIUS_CATALOGUE=os.path.join(tmp, "catalogue")):

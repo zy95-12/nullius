@@ -21,7 +21,7 @@
       {% call(i) each() %}{% set files = d.files[i] %}
       <td>
         {% if files %}<ul class="files tight">{% for f in files %}<li class="mono">{{ f }}</li>{% endfor %}</ul>
-        {% else %}<span class="faint">—</span>{% endif %}
+        {% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}
       </td>
       {% endcall %}
     </tr>
@@ -31,7 +31,7 @@
       {% call(i) each() %}{% set names = d.broke[i] %}
       <td>
         {% if names %}<ul class="files tight">{% for f in names %}<li class="mono bad">{{ f }}</li>{% endfor %}</ul>
-        {% else %}<span class="faint">—</span>{% endif %}
+        {% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}
       </td>
       {% endcall %}
     </tr>

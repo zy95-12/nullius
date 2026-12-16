@@ -92,7 +92,7 @@ Example: `app/nullius/catalogue/modules/mem0/capability.py` calls an upstream me
 | Rule | |
 | --- | --- |
 | The empty scaffold | Fails the recall checks |
-| Success | Passing checks write [proofs.json](../standard.md#what-is-proven), never by hand |
+| Scores | Kit scores go to [proofs.json](../standard.md#what-is-proven), never by hand |
 | Scale | Inspect the stored and recalled text before raising the limit |
 
 To contribute the entry to the bundled catalogue, copy its whole folder into

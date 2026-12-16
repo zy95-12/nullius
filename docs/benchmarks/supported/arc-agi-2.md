@@ -12,7 +12,7 @@ Grid puzzles: infer the rule from a few example input and output grids, then giv
 <tr><th>Runs on</th><td>Nullius, Harbor</td></tr>
 <tr><th>Tasks</th><td>167</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2505.11831">ARC-AGI-2: A New Challenge for Frontier AI Reasoning Systems</a>, arXiv · 2026</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>task/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>task/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -32,7 +32,7 @@ Grid puzzles: infer the rule from a few example input and output grids, then giv
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `arc-agi-2` | Original · No agent · Like the paper or Any of your choice | `num_attempts`, `temperature` |
+| `arc-agi-2` | Model only · Like the paper or Any of your choice | `num_attempts`, `temperature` |
 
 ## Options
 

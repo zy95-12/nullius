@@ -38,6 +38,7 @@ import tempfile
 import threading
 import time
 import uuid
+from types import SimpleNamespace
 
 PROTOCOL, sys.stdout = sys.stdout, sys.stderr       # stdout is the protocol's: whatever the upstream prints goes to the log
 from loguru import logger
@@ -56,6 +57,7 @@ from vita.orchestrator.orchestrator import get_default_first_agent_message
 from vita.registry import registry
 from vita.run import _clear_global_state, run_task
 from vita.user.user_simulator import DummyUser, UserSimulator
+from vita.utils import llm_utils
 from vita.utils.utils import get_now
 
 from nullius.standard.protocols.jsonl import serve
@@ -80,6 +82,17 @@ GATHER = 0.1                                          # how close together calls
 REPLY_SECONDS = 10             # what a turn keeps of its time, before its deadline, for this driver's own reply
 STATE, _TASKS = {}, {}
 _CURRENT = [None]              # the conversation running: a driver holds one unit at a time
+_REQUESTS = llm_utils.requests
+
+
+def _post_model(url, *, json, **kw):
+    """The upstream copies model config into its POST body; these fields configure the client, not the completion."""
+    body = {k: v for k, v in json.items() if k not in {"base_url", "headers", "name", "max_input_tokens", "cost_1m_token_dollar"}}
+    return _REQUESTS.post(url, json=body, **kw)
+
+
+# Only VitaBench's completion transport: preserve its model config and the process's requests module.
+llm_utils.requests = SimpleNamespace(post=_post_model, exceptions=_REQUESTS.exceptions)
 
 
 class Aborted(BaseException):

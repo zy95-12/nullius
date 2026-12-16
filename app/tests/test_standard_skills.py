@@ -1,7 +1,7 @@
 """A kit's basic checks and its skills: the port is proven when every basic
 check passes, each skill is recorded shown or not and never takes the port
-away; a benchmark may rely on a skill (``needs_skills``) and refuses an agent
-that has not shown it; ``--repeat`` holds a check by the majority of its
+away; a benchmark may rely on a skill (``needs_skills``), shown beside an
+agent and never refusing it; ``--repeat`` holds a check by the majority of its
 runs; and a proof from before skills were recorded reads as all basic."""
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from nullius.standard import cli
 from nullius.standard.contract import definitions, match
 from nullius.standard.pages import recipe
 from nullius.standard.proofs import conform
@@ -97,11 +98,10 @@ class NeedsSkills(unittest.TestCase):
                                                                     "chain": {"passed": "3/3", "ok": True},
                                                                     "retry": {"passed": "1/3", "ok": False}}}}
 
-    def test_a_benchmark_needing_a_skill_refuses_an_agent_that_has_not_shown_it(self):
-        why = match.fit(bench(needs_skills={TOOLS: ["decoys", "chain"]}), agent(self.MISSED))
-        self.assertEqual(why, ["Bot has not shown the decoys skill of agent.tools/v1 (chooses the right tool among similar ones)"])
-        self.assertEqual(match.fit(bench(needs_skills={TOOLS: ["chain"]}), agent(self.MISSED)), [])
-        self.assertEqual(match.fit(bench(), agent(self.MISSED)), [])                     # needing none: the port is enough
+    def test_a_skill_a_benchmark_relies_on_is_shown_and_refuses_nothing(self):
+        b = bench(needs_skills={TOOLS: ["decoys", "chain"]})
+        self.assertEqual(match.fit(b, agent(self.MISSED)), [])
+        self.assertEqual(cli.skills(agent(self.MISSED), b["needs"]), ["agent.tools/v1 skills: decoys ✗ · chain ✓ · retry ✗"])
 
     def test_problems_checks_needs_skills_against_the_kit(self):
         base = {k: v for k, v in definitions.kit(TOOLS).items() if not k.startswith("_")}

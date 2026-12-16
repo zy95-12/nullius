@@ -5,6 +5,7 @@
   "company": "OpenAI",
   "summary": "OpenAI's coding agent.",
   "upstream": {
+    "package": "@openai/codex",
     "license": "Apache-2.0"
   },
   "start": {
@@ -53,11 +54,12 @@
       }
     }
   },
-  "default": "2.12.1",
+  "default": "0.172.0",
   "versions": {
-    "2.12.1": {
+    "0.172.0": {
+      "was": ["2.12.1"],
       "upstream": {
-        "package": "@agentclientprotocol/codex-acp",
+        "adapter": {"package": "@agentclientprotocol/codex-acp", "version": "2.12.1", "license": "Apache-2.0"},
         "core": "@openai/codex 0.172.0, a dependency of the adapter (^0.172.0), pinned in install"
       },
       "install": {
@@ -69,12 +71,25 @@
       "env": {
         "INITIAL_AGENT_MODE": "agent-full-access"
       },
-      "fidelity": {
+      "start": {
+        "acp": [
+          "{install}/node_modules/.bin/codex-acp"
+        ],
         "command": [
+          "node",
+          "{here}/cli.mjs",
           "{install}/node_modules/.bin/codex",
-          "exec",
-          "--skip-git-repo-check",
-          "--json",
+          "{mcp}",
+          "new",
+          "--",
+          "{prompt}"
+        ],
+        "resume": [
+          "node",
+          "{here}/cli.mjs",
+          "{install}/node_modules/.bin/codex",
+          "{mcp}",
+          "resume",
           "--",
           "{prompt}"
         ]
@@ -120,9 +135,10 @@
         }
       }
     },
-    "2.2.2": {
+    "0.160.1": {
+      "was": ["2.2.2"],
       "upstream": {
-        "package": "@agentclientprotocol/codex-acp",
+        "adapter": {"package": "@agentclientprotocol/codex-acp", "version": "2.2.2", "license": "Apache-2.0"},
         "core": "@openai/codex 0.160.1, a dependency of the adapter (^0.160.1), pinned in install"
       },
       "install": {
@@ -134,26 +150,64 @@
       "env": {
         "INITIAL_AGENT_MODE": "agent-full-access"
       },
-      "fidelity": {
+      "start": {
+        "acp": [
+          "{install}/node_modules/.bin/codex-acp"
+        ],
         "command": [
+          "node",
+          "{here}/cli.mjs",
           "{install}/node_modules/.bin/codex",
-          "exec",
-          "--skip-git-repo-check",
-          "--json",
+          "{mcp}",
+          "new",
+          "--",
+          "{prompt}"
+        ],
+        "resume": [
+          "node",
+          "{here}/cli.mjs",
+          "{install}/node_modules/.bin/codex",
+          "{mcp}",
+          "resume",
           "--",
           "{prompt}"
         ]
       }
     },
-    "0.16.0": {
+    "0.137.0": {
+      "was": ["0.16.0"],
       "install": {
         "npm": [
-          "@zed-industries/codex-acp@0.16.0"
+          "@zed-industries/codex-acp@0.16.0",
+          "@openai/codex@0.137.0"
         ]
       },
       "upstream": {
-        "package": "@zed-industries/codex-acp",
-        "core": "openai/codex rust-v0.137.0 (f221438b691b8f749d98f22077c93ebe01923fbe), compiled into the adapter's binary"
+        "adapter": {"package": "@zed-industries/codex-acp", "version": "0.16.0", "license": "Apache-2.0"},
+        "core": "openai/codex rust-v0.137.0 (f221438b691b8f749d98f22077c93ebe01923fbe), compiled into the adapter's binary; its CLI, @openai/codex 0.137.0, installed beside it"
+      },
+      "start": {
+        "acp": [
+          "{install}/node_modules/.bin/codex-acp"
+        ],
+        "command": [
+          "node",
+          "{here}/cli.mjs",
+          "{install}/node_modules/.bin/codex",
+          "{mcp}",
+          "new",
+          "--",
+          "{prompt}"
+        ],
+        "resume": [
+          "node",
+          "{here}/cli.mjs",
+          "{install}/node_modules/.bin/codex",
+          "{mcp}",
+          "resume",
+          "--",
+          "{prompt}"
+        ]
       }
     }
   }

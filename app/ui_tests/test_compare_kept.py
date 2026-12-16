@@ -11,7 +11,7 @@ from .test_routes import web
 from nullius import workspace
 
 # whole runs: every summary row a scored run with categories, a runner and tokens shows
-WHOLE = ["Workspace", "Run", "Agent", "Model", "Benchmark", "Dataset", "Runner", "Outcome mix", "Trials", "Mean score", "Mean over planned", "Category 1", "Category 2",
+WHOLE = ["Workspace", "Run", "Setup", "Model", "Benchmark", "Dataset", "Runner", "Outcome mix", "Trials", "Mean score", "Mean over planned", "Category 1", "Category 2",
          "Solved", "Raw rate", "Adjusted rate", "Infra errors", "Broke tests", "Prompt size", "Fresh prompt", "Cached",
          "Cached ratio", "Output tokens", "Cost (estimated)", "Run wall time", "Rerun"]
 # matched tasks: no run wall time and no mean over the trials planned, which no subset of a run has
@@ -69,7 +69,7 @@ class KeptRows(unittest.TestCase):
                 views = re.search(r'<nav class="seg-toggle" aria-label="Comparison view">(.*?)</nav>', tools, re.S).group(1)
                 self.assertIn('id="compare-add"', tools)
                 self.assertIn('<use href="#i-reorder"/></svg>Order</button>', tools)
-                self.assertEqual(re.findall(r'<a href="[^"]+">([^<]+)</a>', tools.split("data-order-btn")[1]), ["Group by agent", "Alternate agents"])
+                self.assertEqual(re.findall(r'<a href="[^"]+">([^<]+)</a>', tools.split("data-order-btn")[1]), ["Group by setup", "Alternate setups"])
                 self.assertEqual(re.findall(r'cohort=(\w+)[^"]*"[^>]*>([^<]+)</a>', switch), [("whole", "Whole runs"), ("matched", "Matched tasks")])
                 self.assertEqual(re.findall(r'aria-current="true">([^<]+)</a>', views), [current])
                 self.assertNotIn('class="cohort-note"', body)
@@ -94,7 +94,7 @@ class KeptRows(unittest.TestCase):
         body = self.get()
         self.assertEqual(labels(body), WHOLE[:7] + ["Wheel"] + WHOLE[7:])
         built = re.search(r'<th class="rowhead[^"]*"[^>]*>Wheel</th>(.*?)</tr>', body, re.S).group(1)
-        self.assertEqual(re.sub(r"<[^>]+>", " ", built).split(), ["abababababab", "—"])
+        self.assertEqual(re.sub(r"<[^>]+>", " ", built).split(), ["abababababab", "–"])
         self.assertIn('title="dist/bot-1-py3-none-any.whl sha256 ' + "ab" * 32 + '"', built)
 
 if __name__ == "__main__":

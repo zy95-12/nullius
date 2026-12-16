@@ -104,6 +104,10 @@ def _trial_evidence(job_id, trial_name, tries=False, views=False):
         if view is not None:        # the route's own path, the query as it came
             target = url_for(request.endpoint, **dict(request.view_args, job_id=view.job_id), workspace=None)
             abort(redirect(target + ("?" + request.query_string.decode() if request.query_string else "")))
+    if trial is None and job is None and views:
+        moved = shared.held_elsewhere(job_id)
+        if moved is not None:
+            abort(moved)
     if trial is None:
         abort(404)
     return job, trial

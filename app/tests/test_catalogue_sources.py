@@ -66,7 +66,7 @@ class SourcesTest(unittest.TestCase):
                "datasets": [{"id": "main", "url": url, "sha256": "c" * 64, "bytes": 2_000_000}]}
         (row,) = sources.of(d, ["standard"], std)
         self.assertEqual((row["from"], row["name"], row["href"], row["pin"]), ("Download", "files.example.org", url, ""))
-        self.assertEqual(row["files"], [{"name": "test_set.csv", "size": "2 MB", "checked": True}])
+        self.assertEqual(row["files"], [{"name": "test_set.csv", "size": "2.0 MB", "checked": True}])
         # files on two hosts have no one address to name: the upstream's row, as before
         std["datasets"].append({"id": "main", "url": "https://other.example.net/more.csv", "sha256": "d" * 64})
         self.assertEqual(sources.of(d, ["standard"], std)[0]["from"], "GitHub")

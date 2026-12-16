@@ -3,7 +3,7 @@
 {% extends "base.html" %}
 {% from '_page.html' import page_head %}
 {% block title %}Launches · Nullius{% endblock %}
-{% block crumb %}/ launches{% endblock %}
+{% block crumb %}/ Launches{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='runs/launches.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">
 <script src="{{ url_for('static', filename='tables.js') }}"></script>{% endblock %}
@@ -42,11 +42,11 @@
   {%- elif c.key == 'bench' %}{% call cell(c) %}{% if r.bench %}{{ entry(r.bench) }}{% endif %}{% endcall %}
   {%- elif c.key == 'dataset' %}{% call cell(c) %}{% for d in r.datasets %}{{ entry(d) }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% endcall %}
   {%- elif c.key == 'started' %}{% call cell(c, sort=L.started|ts, class='faint') %}{{ L.started|dt }}{% endcall %}
-  {%- elif c.key == 'runs' %}{% call cell(c) %}{{ r.n_runs }}{% endcall %}
-  {%- elif c.key == 'checks' %}{% call cell(c) %}{{ r.n_checks }}{% endcall %}
+  {%- elif c.key == 'runs' %}{% call cell(c) %}{{ r.n_runs|count }}{% endcall %}
+  {%- elif c.key == 'checks' %}{% call cell(c) %}{{ r.n_checks|count }}{% endcall %}
   {%- elif c.key == 'shards' %}{% call cell(c) %}{{ r.shards or 1 }}{% endcall %}
   {%- elif c.key == 'machines' %}{% call cell(c, sort=r.machines|sort|join(' ')) %}{{ r.machines|join(', ') }}{% endcall %}
-  {%- elif c.key == 'size' %}{% call cell(c, sort=r.bytes, class='nowrap') %}{{ r.bytes|filesizeformat }}{% endcall %}
+  {%- elif c.key == 'size' %}{% call cell(c, sort=r.bytes, class='nowrap') %}{{ r.bytes|size }}{% endcall %}
   {%- elif c.key == 'ws' %}{% call cell(c, sort=wss|map(attribute='label')|sort|join(' ')) %}{% for w in wss %}{{ open_at(w, L, w.label) }}{% if not loop.last %}<br>{% endif %}{% else %}<span class="faint">none</span>{% endfor %}{% endcall %}
   {%- elif c.key == 'actions' %}{% call cell(c, class='acts-col') %}
         <button type="button" class="icon-btn launch-add-btn" aria-haspopup="dialog" aria-label="Add launch {{ L.title }} to a workspace" title="Add to workspace" data-add="{{ url_for('launch_add', key=L.key) }}" data-title="{{ L.title }}"><svg class="ic"><use href="#i-ws-add"/></svg></button>

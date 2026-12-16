@@ -93,6 +93,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "The upstream's own runner (past-bench evolve) runs the family with one of its agents, using a model it is published with: Hermes+, the paper's, by default, with all its mechanisms, its sandbox and both persistence arms, as the paper's runs do; Hermes, nanobot or ZeroClaw the same way; Agent Zero without sandbox or persistence backend, as its README runs it; or Codex or Claude Code through its own adapters. Its local runtime.\n\nIts own services, graders, composite and judge score each episode. No Nullius code is in the episodes.",
       "models": [
         "MiniMax-M2.7",

@@ -105,6 +105,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "model",
       "summary": "The paper's no-tools API procedure makes one call with its formatting prompt as the system message and the question as the user message. It uses the authors' scorer unchanged. Attachments are not read.",
       "providers": {
         "openai": "",

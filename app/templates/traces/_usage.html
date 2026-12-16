@@ -7,7 +7,7 @@
   <thead><tr><th></th><th class="num">Calls</th><th class="num">Mean</th><th class="num">p50</th><th class="num">p99</th></tr></thead>
   <tbody>
   {% for key, label, depth in LATENCY if lat[key] %}
-    <tr data-metric="{{ key }}"><td><span class="depth" style="--depth:{{ depth }}">{{ label }}</span></td><td class="num">{{ lat[key].n }}</td>{% for stat in ('mean', 'p50', 'p99') %}<td class="num">{{ lat[key][stat]|lasted }}</td>{% endfor %}</tr>
+    <tr data-metric="{{ key }}"><td><span class="depth" style="--depth:{{ depth }}">{{ label }}</span></td><td class="num">{{ lat[key].n|count }}</td>{% for stat in ('mean', 'p50', 'p99') %}<td class="num">{{ lat[key][stat]|lasted }}</td>{% endfor %}</tr>
   {% endfor %}
   </tbody>
 </table></div>
@@ -20,7 +20,7 @@
   <thead><tr><th></th><th class="num">Calls</th><th class="num">Input</th><th class="num">Output</th><th class="num">Cost</th><th class="num">Mean TTFT</th><th class="num">Mean duration</th></tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr data-role="{{ r.key }}"><td><span class="depth" style="--depth:{{ r.depth }}">{{ r.label }}</span></td><td class="num">{{ r.calls }}</td><td class="num">{{ r.input|tokens('control') }}</td><td class="num">{{ r.output|tokens('control') }}</td><td class="num">{{ r.cost_usd|usd }}</td>{% for name in ('ttft', 'duration') %}<td class="num">{{ '—' if r[name] is none else r[name]|lasted }}</td>{% endfor %}</tr>
+    <tr data-role="{{ r.key }}"><td><span class="depth" style="--depth:{{ r.depth }}">{{ r.label }}</span></td><td class="num">{{ r.calls|count }}</td><td class="num">{{ r.input|tokens('control') }}</td><td class="num">{{ r.output|tokens('control') }}</td><td class="num">{{ r.cost_usd|usd }}</td>{% for name in ('ttft', 'duration') %}<td class="num">{{ NO_VALUE if r[name] is none else r[name]|lasted }}</td>{% endfor %}</tr>
   {% endfor %}
   </tbody>
 </table></div>
@@ -39,10 +39,10 @@
 {% set counted = sent or output or series or reasoning is not none %}
 {% if counted or growth or trial.latency or trial.by_role %}
 <div class="panel" id="task-usage">
-  <h3 style="margin-top:0">Model usage</h3>
+  <h3 aria-level="2" style="margin-top:0">Model usage</h3>
   {% if counted %}
-  <h4 class="usage-section-title">Tokens</h4>
-  {% if sent or output %}<div class="mix-bar" id="usage-mix" role="img" aria-label="Input {{ sent }} tokens, {{ cached }} from cache; output {{ output }} tokens">
+  <h4 aria-level="3" class="usage-section-title">Tokens</h4>
+  {% if sent or output %}<div class="mix-bar" id="usage-mix" role="img" aria-label="Input {{ sent|count }} tokens, {{ cached|count }} from cache; output {{ output|count }} tokens">
     {% if fresh %}<span class="mix-new" style="flex:{{ fresh }}" title="input (not cached): {{ fresh|tokens('control') }}"></span>{% endif %}
     {% if cached %}<span class="mix-cached" style="flex:{{ cached }}" title="cache: {{ cached|tokens('control') }}"></span>{% endif %}
     {% if output %}<span class="mix-out" style="flex:{{ output }}" title="output: {{ output|tokens('control') }}"></span>{% endif %}
@@ -63,7 +63,7 @@
   </div>
   {% endif %}
     {% if growth %}
-    <h4 class="usage-section-title usage-growth-title">Prompt growth</h4>
+    <h4 aria-level="3" class="usage-section-title usage-growth-title">Prompt growth</h4>
     {% set max_sent = growth|map(attribute='sent')|max %}
     <div class="spark-chart">
     <span class="small muted spark-y">{{ max_sent|tokens('control') }}</span>
@@ -84,11 +84,11 @@
     </div>
     {% endif %}
   {% if trial.latency %}
-  <h4 class="usage-section-title usage-growth-title">Latency</h4>
+  <h4 aria-level="3" class="usage-section-title usage-growth-title">Latency</h4>
   {{ latency_table(trial.latency, 'usage-latency') }}
   {% endif %}
   {% if trial.by_role %}
-  <h4 class="usage-section-title usage-growth-title">By role</h4>
+  <h4 aria-level="3" class="usage-section-title usage-growth-title">By role</h4>
   {{ roles_table(trial.by_role, 'usage-roles') }}
   {% endif %}
 

@@ -4,9 +4,6 @@
   "key": "mini-swe-agent",
   "versions": {
     "2.4.6": {
-      "offers": [
-        "agent.workspace/v1"
-      ],
       "proven": {
         "agent.workspace/v1": {
           "passed": "2/2",
@@ -15,6 +12,24 @@
           "version": "2.4.6",
           "kit_version": 1,
           "backend": "docker"
+        },
+        "failed": {
+          "agent.task/v1": {
+            "passed": "0/3",
+            "model": "gpt-5-mini",
+            "provider": "openai",
+            "version": "2.4.6",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.search/v1": {
+            "passed": "0/3",
+            "model": "gpt-5-mini",
+            "provider": "openai",
+            "version": "2.4.6",
+            "kit_version": 1,
+            "backend": "container"
+          }
         }
       }
     }

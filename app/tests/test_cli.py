@@ -196,10 +196,10 @@ class JobShow(Scratch):
         self.assertEqual((doc["identity"]["network"], doc["narrowed"]), ({"tier": "model"}, {"web": 2}))
         self.assertIn("  wheel: fake-1.2-py3-none-any.whl abababababab\n"       # the wheel it was installed with, as the page's Wheel row
                       "  network: Model only · narrowed: Public web (2 trials)\n", self.sh("runs.cli", "show", self.tmp, "narrow").stdout)
-        self.assertIn("  network: Model only · narrowed: Public web\n    Agent example.com:443: refused 1\n    Later refusals were not recorded\n",
+        self.assertIn("  network: Model only · narrowed: Public web\n    Execution example.com:443: refused 1\n    Later refusals were not recorded\n",
                       self.sh("runs.cli", "show", self.tmp, "narrow", "t-0__u0000").stdout)
         trial = json.loads(self.sh("runs.cli", "show", self.tmp, "narrow", "t-0__u0000", "--json").stdout)
-        self.assertEqual(trial["traffic"], {"rows": [{"phase": "Agent", "host": "example.com", "port": 443, "allowed": 0, "refused": 1, "unreachable": 0}],
+        self.assertEqual(trial["traffic"], {"rows": [{"phase": "Execution", "host": "example.com", "port": 443, "allowed": 0, "refused": 1, "unreachable": 0}],
                                             "notes": ["Later refusals were not recorded"]})
         self.assertNotIn("traffic", doc["trials"][0])                     # a trial's own, read when it is shown
         # with no tier the record still has its heading: a job whose trials alone say what was narrowed, a trial's proxy rows
@@ -213,17 +213,17 @@ class JobShow(Scratch):
         del result["standard"]["network"]
         with open(os.path.join(loose, "t-0__u0000", "result.json"), "w") as f:
             json.dump(result, f)
-        self.assertIn("\n  network:\n    Agent pypi.org:443: allowed 1\n", self.sh("runs.cli", "show", self.tmp, "loose", "t-0__u0000").stdout)
+        self.assertIn("\n  network:\n    Execution pypi.org:443: allowed 1\n", self.sh("runs.cli", "show", self.tmp, "loose", "t-0__u0000").stdout)
         # a judged run: what its judge's calls came to beside its agent's, as its pages' By role table says them
         judge = [{"status": 200, "model": "j-1", "path": "/chat/completions", "t0": 5.0, "t1": 8.0, "ttft": None, "cost_usd": 0.25,
                   "cost_from": "provider", "reply": {"usage": {"input": 40, "output": 5}}}]
         standard_job(self.tmp, "judged", [1.0, 0.0], cost=0.01, role_calls={"judge": judge})
         doc = json.loads(self.sh("runs.cli", "show", self.tmp, "judged", "--json").stdout)
         self.assertEqual([(r["label"], r["calls"], r["input"], r["output"], r["cost_usd"], r["ttft"], r["duration"]) for r in doc["by_role"]],
-                         [("Agent", 2, 20, 4, 0.02, None, None), ("Judge", 2, 80, 10, 0.5, None, 3.0)])
+                         [("Answering", 2, 20, 4, 0.02, None, None), ("Judge", 2, 80, 10, 0.5, None, 3.0)])
         self.assertEqual(doc["trials"][0]["roles"]["judge"]["cost_usd"], 0.25)
-        lines = ("  by role:\n    Agent: {n} call{s} · input {i} · output {o} · cost ${a} · mean TTFT — · mean duration —\n"
-                 "    Judge: {n} call{s} · input {j} · output {p} · cost ${c} · mean TTFT — · mean duration 3.00s\n")
+        lines = ("  by role:\n    Answering: {n} call{s} · input {i} · output {o} · cost ${a} · mean TTFT – · mean duration –\n"
+                 "    Judge: {n} call{s} · input {j} · output {p} · cost ${c} · mean TTFT – · mean duration 3.00s\n")
         self.assertIn(lines.format(n=2, s="s", i=20, o=4, a="0.0200", j=80, p=10, c="0.5000"), self.sh("runs.cli", "show", self.tmp, "judged").stdout)
         self.assertIn(lines.format(n=1, s="", i=10, o=2, a="0.0100", j=40, p=5, c="0.2500"),
                       self.sh("runs.cli", "show", self.tmp, "judged", "t-0__u0000").stdout)
@@ -255,7 +255,7 @@ class JobShow(Scratch):
         with open(os.path.join(job, "t__z", "result.json"), "w", encoding="utf-8") as fh:
             json.dump({"task_name": "t", "trial_name": "t__z", "agent_info": {"name": "z"}}, fh)
         out = self.sh("runs.cli", "show", self.tmp, "pair")
-        self.assertTrue(out.stdout.startswith("pair\n  runs of its agents: pair~a-m-1, pair~b-m-2\n"), out.stdout)
+        self.assertTrue(out.stdout.startswith("pair\n  runs of its setups: pair~a-m-1, pair~b-m-2\n"), out.stdout)
         self.assertTrue(self.sh("runs.cli", "show", self.tmp, "pair", "t__z").stdout.startswith("pair/t__z\n"))
         self.assertTrue(self.sh("runs.cli", "show", self.tmp, "pair", "t__a").stdout.startswith("pair~a-m-1/t__a\n"))
 
@@ -316,7 +316,6 @@ class JobShow(Scratch):
         self.assertTrue(out.stderr.startswith("cannot resolve trial 'nope' in job folder 'duo' under "), out.stderr)
 
 
-# -------------------------------------------------------
 # The trial view, the comparison and the workspace list. Same table, same rules:
 # help with the exit codes, --json on stdout alone, 3 for what is not
 # there, no credential on either stream, and nothing written by a read.
@@ -493,7 +492,7 @@ class CompareScoredRuns(unittest.TestCase):
         self.assertRegex(text, r"(?m)^  Mean score\s+0\.50\s+0\.62\n  Mean over planned\s+0\.25\s+0\.31\n  Category 1\s")
         self.assertRegex(text, r"(?m)^  Category 1\s+0\.75\s+0\.50$")
         self.assertRegex(text, r"(?m)^  Category 2\s+0\.25\s+0\.75$")
-        self.assertRegex(text, r"(?m)^  Solved\s+—\s+—$")
+        self.assertRegex(text, r"(?m)^  Solved\s+–\s+–$")
         self.assertIn("scored 0.50", text)
         self.assertNotIn("Wheel", text)                                       # no run installed one
         view = self.runs()
@@ -502,7 +501,7 @@ class CompareScoredRuns(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out):
             compare_cli._print(view)
-        self.assertRegex(out.getvalue(), r"(?m)^  Model\s.*\n  Wheel\s+abababababab\s+—$")      # each run's build, as the page's row
+        self.assertRegex(out.getvalue(), r"(?m)^  Model\s.*\n  Wheel\s+abababababab\s+–$")      # each run's build, as the page's row
 
 
 class CompareCounts(unittest.TestCase):
@@ -518,7 +517,7 @@ class CompareCounts(unittest.TestCase):
         with redirect_stdout(out):
             compare_cli._print(view)
         self.assertRegex(out.getvalue(), r"(?m)^  Infra errors\s+0\s+0$")
-        self.assertRegex(out.getvalue(), r"(?m)^  Broke tests\s+0\s+—$")
+        self.assertRegex(out.getvalue(), r"(?m)^  Broke tests\s+0\s+–$")
 
     def test_the_latency_rows_are_over_the_calls_of_the_trials_compared(self):
         from nullius.compare import comparison

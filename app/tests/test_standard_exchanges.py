@@ -188,6 +188,7 @@ class WithUpstream(unittest.TestCase):
 
     @staticmethod
     def store(r):
+        r.flush_exchanges()
         return os.path.join(r.dir, exchanges.FOLDER)
 
     @staticmethod
@@ -246,6 +247,7 @@ class StoreFiles(unittest.TestCase):
                 self.assertEqual(call["reply"]["served_by"], "localhost")
                 self.assertEqual(call["reply"]["error"]["message"], "localhost unavailable")
                 self.assertEqual(r._said(OSError("localhost unavailable")), "OSError: localhost unavailable")
+                r.flush_exchanges()
                 for p in Path(r.dir).rglob("*"):
                     if p.is_file():
                         self.assertNotIn(b"[REDACTED]", p.read_bytes())
@@ -616,10 +618,13 @@ class StoredOnce(WithUpstream):
         self.assertEqual(len(os.listdir(os.path.join(store, exchanges.BLOBS))), 4)
         lines = exchanges.lines(store, "u0003")
         self.assertEqual([x["n"] for x in lines], [1, 2, 3, 4])
-        for x in lines:                                       # a call's line lists hashes alone
+        for x, call in zip(lines, r.calls("u0003"), strict=True):    # a call's line lists hashes alone
             self.assertEqual(set(x["sent"]["messages"]), {"parts"})
             self.assertTrue(all(len(h) == 64 and h in hashes for h in x["sent"]["messages"]["parts"]))
-            self.assertTrue(exchanges.check(store, "u0003", x["n"])["same"])
+            checked = exchanges.check(store, "u0003", x["n"])
+            self.assertTrue(checked["same"])
+            ordered = json.dumps(json.loads(checked["request"]), sort_keys=True).encode()
+            self.assertEqual(call["request"]["sha256"], hashlib.sha256(ordered).hexdigest()[:16])
         self.assertEqual(len(exchanges.new_parts(lines[1], lines[0])), 2)    # the answer before it, and the new ask
         self.assertEqual(exchanges.new_parts(lines[0]), lines[0]["sent"]["messages"]["parts"] + lines[0]["sent"]["tools"]["parts"])
         kept = sum(len(v) for v in self.files(store).values())
@@ -697,6 +702,37 @@ class Off(WithUpstream):
 
 
 class NeverInTheWay(WithUpstream):
+    def test_replies_and_call_records_do_not_wait_for_exchanges_but_stop_drains_them(self):
+        r = self.relay()
+        writing, release = threading.Event(), threading.Event()
+        write = r.exchanges.write
+
+        def delayed(*args):
+            writing.set()
+            release.wait(5)
+            write(*args)
+
+        path, ask, _ = SHAPES["chat"]
+        with mock.patch.object(r.exchanges, "write", delayed):
+            stopping = threading.Thread(target=r.stop, daemon=True)
+            try:
+                self.assertEqual(self.post(r, "u0001", path, ask)[0], 200)
+                self.assertTrue(writing.wait(5))
+                self.assertEqual(self.post(r, "u0001", path, dict(ask, stream=True)), (200, CHAT_SSE))
+                self.assertEqual([c["n"] for c in r.calls("u0001")], [1, 2])
+                self.assertFalse(os.path.exists(r.exchanges.dir))
+                stopping.start()
+                self.assertTrue(r.stopping.wait(5))
+                stopping.join(0.2)
+                self.assertTrue(stopping.is_alive())
+            finally:
+                release.set()
+            stopping.join(5)
+            self.assertFalse(stopping.is_alive())
+        self.assertEqual([x["n"] for x in exchanges.lines(r.exchanges.dir, "u0001")], [1, 2])
+        for n in (1, 2):
+            self.assertTrue(exchanges.check(r.exchanges.dir, "u0001", n)["same"])
+
     def test_a_full_disk_neither_changes_nor_stops_the_reply_and_the_line_says_what_failed(self):
         path, ask, _ = SHAPES["chat"]
         clean = self.relay("off")
@@ -705,10 +741,12 @@ class NeverInTheWay(WithUpstream):
         full = OSError(28, "No space left on device")
         with mock.patch.object(exchanges.Store, "_put", side_effect=full):
             self.assertEqual(self.post(r, "u0001", path, ask), expected)
+            r.flush_exchanges()
         (line,) = exchanges.lines(self.store(r), "u0001")
         self.assertIn("No space left on device", line["error"])
         with mock.patch.object(exchanges.Store, "_put", side_effect=full), mock.patch.object(exchanges.Store, "_append", side_effect=full):
             self.assertEqual(self.post(r, "u0001", path, ask), expected)      # nothing of the store written: the reply still whole
+            r.flush_exchanges()
         self.assertEqual([c["n"] for c in r.calls("u0001")], [1, 2])          # and the call record goes on
         self.assertEqual(len(exchanges.lines(self.store(r), "u0001")), 1)
         self.assertEqual(self.post(r, "u0001", path, ask), expected)          # room again: the next call is kept whole
@@ -719,14 +757,19 @@ class NeverInTheWay(WithUpstream):
         path, ask, _ = SHAPES["chat"]
         with mock.patch.object(exchanges, "split", side_effect=TypeError("a part that is not JSON")):
             status, reply = self.post(r, "u0001", path, ask)
+            self.assertEqual(self.post(r, "u0001", path, dict(ask, stream=True)), (200, CHAT_SSE))
+            sent = Upstream.seen[-1][2]
+            r.flush_exchanges()
         self.assertEqual((status, json.loads(reply)["choices"][0]["message"]["content"]), (200, "you said: pictures"))
         status, reply = self.post(r, "u0001", path, None, raw=b"not json at all")
         self.assertEqual((status, reply), (400, b'{"error":{"message":"not JSON"}}'))
-        first, second = exchanges.lines(self.store(r), "u0001")
+        first, streamed, malformed = exchanges.lines(self.store(r), "u0001")
         self.assertEqual(first["error"], "TypeError: a part that is not JSON")
-        self.assertIn("not a JSON object", second["error"])
-        self.assertEqual(second["sent_body"], "not json at all")
-        self.assertTrue(exchanges.check(self.store(r), "u0001", 2)["same"])        # kept whole, it still rebuilds
+        self.assertEqual(streamed["error"], first["error"])
+        self.assertEqual(streamed["sent_sha256"], hashlib.sha256(sent).hexdigest())
+        self.assertIn("not a JSON object", malformed["error"])
+        self.assertEqual(malformed["sent_body"], "not json at all")
+        self.assertTrue(exchanges.check(self.store(r), "u0001", 3)["same"])        # kept whole, it still rebuilds
 
 
 class NoKey(WithUpstream):
@@ -1128,7 +1171,10 @@ class UnmarkedNoKey(Unmarked, NoKey):
 
 
 class UnmarkedTheRun(Unmarked, TheRun):
-    pass
+    # read the same unmarked as marked, so run once, in TheRun
+    test_a_task_run_again_keeps_the_jobs_bound = None
+    test_an_earlier_try_is_read_by_its_name_call_by_call_as_for_one_request = None
+    test_off_and_a_bad_value_and_the_command_line = None
 
 
 if __name__ == "__main__":

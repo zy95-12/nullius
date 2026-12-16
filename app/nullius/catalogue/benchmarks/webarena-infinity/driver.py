@@ -18,6 +18,8 @@ answer   - a setup's (original, model): run_eval_parallel.py on the one task, wi
 score    - the task's result.json that run wrote (with several tries, the merged one):
            the verifier's passed; for a control (no setup), the control's own verdict
 setup    - a control's unit only: the task's instruction
+           an external agent: the upstream worker with browser-use's direct MCP tools;
+           the worker waits for the final answer, then runs the task's verifier
 oracle   - the app's own sanity script (SANITY) on the task, on a port this driver holds free:
            the authors' solver writes the end state, then the task's verifier; its PASS or FAIL line
            for the task is the verdict. nop (no driver op; score) is that script's own loop with the
@@ -68,6 +70,8 @@ LOCKS = os.path.join(tempfile.gettempdir(), f"nullius-webarena-infinity-{os.getu
 KEPT = ("PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "XDG_RUNTIME_DIR",
         "http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")
 STOP_SECONDS = 30
+RUNNER = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "runner.py")
+ACTIVE = {}
 # the core waits for answer turn_seconds on its monotonic clock: the bound is on the same clock, early enough for
 # the runner's stop (STOP_SECONDS) and the reply
 MARGIN_SECONDS = 120
@@ -290,10 +294,84 @@ def _control(argv, dir, log):
         return _run(argv + [str(port)], dir, env, time.monotonic() + CONTROL_SECONDS, log)
 
 
-def setup(unit, dir, **_):
-    """A control's unit (the setups run the upstream's runner, with no setup): the task's instruction."""
+def _close(unit):
+    state = ACTIVE.pop(unit, None)
+    if state is None:
+        return
+    p = state["process"]
+    if not p.stdin.closed:
+        p.stdin.close()
+    try:
+        p.wait(STOP_SECONDS)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(p.pid, signal.SIGKILL)
+    state["port"].__exit__(None, None, None)
+    shutil.rmtree(state["socket_dir"], ignore_errors=True)
+
+
+def end(unit, **_):
+    _close(unit)
+    return {}
+
+
+def task_given(unit, deadline=None, **_):
+    state = ACTIVE[unit]
+    p = state["process"]
+    p.stdin.write(json.dumps({"given": True}) + "\n")
+    p.stdin.flush()
+    until = deadline - STOP_SECONDS if deadline is not None else time.time() + 600
+    while not os.path.exists(os.path.join(state["socket_dir"], "given")):
+        if p.poll() is not None or CLOSED.wait(0.1) or time.time() >= until:
+            raise EnvironmentSetupError("the browser ended before the task was given")
+    return {}
+
+
+def setup(unit, dir, participant=None, deadline=None, **_):
+    """The task's instruction; an agent also gets the browser of the upstream worker."""
+    for previous in list(ACTIVE):
+        _close(previous)
     app, task = _split(unit)
-    return {"prompt": next(t for t in _tasks(app) if t["id"] == task)["instruction"]}
+    prompt = next(t for t in _tasks(app) if t["id"] == task)["instruction"]
+    if participant != "agent":
+        return {"prompt": prompt}
+    from nullius.standard.protocols import computer_pipe
+    where = os.path.join(os.path.dirname(os.path.abspath(dir)), ".work", "webarena-infinity")
+    _fresh(where)
+    out = os.path.join(where, RESULTS, "external")
+    os.makedirs(out, exist_ok=True)
+    socket_dir = tempfile.mkdtemp(prefix="nullius-wai-")
+    held = _port()
+    try:
+        port = held.__enter__()
+        env = {**{k: v for k, v in os.environ.items() if k in KEPT}, "PYTHONUNBUFFERED": "1",
+               "PYTHON_DOTENV_DISABLED": "1", "ANONYMIZED_TELEMETRY": "false", "PLAYWRIGHT_BROWSERS_PATH": BROWSERS}
+        with open(os.path.join(where, LOG), "w") as log:
+            p = subprocess.Popen([sys.executable, RUNNER, UP, app, task, str(port), out, socket_dir],
+                                 cwd=where, env=env, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
+                                 text=True, start_new_session=True)
+        ACTIVE[unit] = {"process": p, "port": held, "socket_dir": socket_dir, "where": where}
+        ready = os.path.join(socket_dir, "ready.json")
+        until = deadline - STOP_SECONDS if deadline is not None else time.time() + 600
+        while not os.path.exists(ready):
+            if p.poll() is not None:
+                raise EnvironmentSetupError("the browser did not start: " + _tail(os.path.join(where, LOG)))
+            if CLOSED.wait(0.1) or time.time() >= until:
+                raise EnvironmentSetupError("the browser did not start before the unit ended")
+        got = _load(ready)
+        return {"prompt": got["prompt"], "agent_seconds": got["agent_seconds"],
+                "mcp": [{"name": "browser", "server": "browser",
+                         "args": [computer_pipe.__file__, os.path.join(socket_dir, "s")]}]}
+    except BaseException:
+        if unit in ACTIVE:
+            _close(unit)
+        else:
+            with contextlib.suppress(RuntimeError):
+                held.__exit__(None, None, None)
+            shutil.rmtree(socket_dir, ignore_errors=True)
+        raise
 
 
 def oracle(unit, dir, **_):
@@ -319,13 +397,33 @@ def _control_score(app, task, dir):
     return {"reward": 1.0 if r["passed"] else 0.0, "passed": r["passed"], "detail": {"verifier": r["said"]}}
 
 
-def score(unit, dir, setup=None, answer=None, **_):
+def score(unit, dir, setup=None, answer=None, deadline=None, **_):
     app, task = _split(unit)
-    if setup is None:                                   # the core sends a control's unit no setup
+    if unit in ACTIVE:
+        state = ACTIVE[unit]
+        p = state["process"]
+        try:
+            if p.poll() is None:
+                with contextlib.suppress(BrokenPipeError):
+                    p.stdin.write(json.dumps({"answer": answer or ""}) + "\n")
+                    p.stdin.flush()
+            until = deadline - STOP_SECONDS if deadline is not None else time.time() + 600
+            while p.poll() is None:
+                if CLOSED.wait(0.1) or time.time() >= until:
+                    raise VerifierError("the upstream worker did not finish before the unit ended")
+            if p.returncode:
+                raise VerifierError("the upstream worker failed: " + _tail(os.path.join(state["where"], LOG)))
+            r = _result(state["where"], task)
+            evidence = os.path.join(os.path.dirname(os.path.abspath(dir)), "verifier", "webarena-infinity")
+            shutil.copytree(os.path.join(state["where"], RESULTS), evidence, dirs_exist_ok=True)
+        finally:
+            _close(unit)
+    elif setup is None:                                 # the core sends a control's unit no setup
         return _control_score(app, task, dir)
-    if setup not in ("original", "model"):
-        raise RuntimeError("only the upstream's own agents run this benchmark: its Original setup")
-    r = _result(dir, task)
+    elif setup not in ("original", "model"):
+        raise RuntimeError(f"unknown setup {setup}")
+    else:
+        r = _result(dir, task)
     passed = r["passed"] is True
     errors = [str(e)[-300:] for e in r.get("errors") or [] if e is not None]     # None: a step without an error
     return {"reward": 1.0 if passed else 0.0, "passed": passed,
@@ -335,7 +433,8 @@ def score(unit, dir, setup=None, answer=None, **_):
 
 
 if __name__ == "__main__":
-    HANDLERS = {"units": units, "describe": describe, "setup": setup, "answer": answer, "oracle": oracle, "score": score}
+    HANDLERS = {"units": units, "describe": describe, "setup": setup, "answer": answer, "oracle": oracle,
+                "score": score, "task_given": task_given, "end": end}
     threading.Thread(target=_read, daemon=True).start()
     while (line := LINES.get()) is not None:
         try:
@@ -345,3 +444,5 @@ if __name__ == "__main__":
         except Exception as e:
             out = {"error": f"{type(e).__name__}: {e}"}
         print(json.dumps(out), flush=True)
+    for unit in list(ACTIVE):
+        _close(unit)

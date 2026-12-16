@@ -3,10 +3,12 @@
   "key": "pi",
   "label": "Pi",
   "company": "Earendil",
-  "summary": "An extensible terminal coding agent; its ACP adapter does not forward session MCP servers.",
+  "summary": "An extensible terminal coding agent; over ACP it gets no session MCP servers.",
+  "was": ["0.0.35"],
   "upstream": {
-    "package": "pi-acp",
-    "version": "0.0.35",
+    "package": "@earendil-works/pi-coding-agent",
+    "version": "1.7.0",
+    "adapter": {"package": "pi-acp", "version": "0.0.35", "license": "MIT"},
     "license": "MIT",
     "core": "@earendil-works/pi-coding-agent 1.7.0, installed beside the adapter, which starts pi from PATH"
   },
@@ -19,8 +21,26 @@
   "start": {
     "acp": [
       "{install}/node_modules/.bin/pi-acp"
+    ],
+    "command": [
+      "node",
+      "{here}/cli.mjs",
+      "{install}/node_modules/.bin/pi",
+      "{mcp}",
+      "--",
+      "{prompt}"
+    ],
+    "resume": [
+      "node",
+      "{here}/cli.mjs",
+      "{install}/node_modules/.bin/pi",
+      "{mcp}",
+      "--continue",
+      "--",
+      "{prompt}"
     ]
   },
+  "lacks": {"acp": ["agent.tools/v1", "agent.browser/v1", "agent.computer/v1"]},
   "model": {
     "apis": [
       "chat"
@@ -58,13 +78,5 @@
         "max": "\"defaultThinkingLevel\": \"max\","
       }
     }
-  },
-  "fidelity": {
-    "command": [
-      "{install}/node_modules/.bin/pi",
-      "--print",
-      "--",
-      "{prompt}"
-    ]
   }
 }

@@ -12,7 +12,7 @@ Real-world questions needing reasoning, web research and file understanding.
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>165</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2311.12983">GAIA: a benchmark for General AI Assistants</a>, arXiv · 2023</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>task/<wbr>v1</code>, <code>agent.<wbr>workspace/<wbr>v1</code>, <code>agent.<wbr>search/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>task/<wbr>v1</code>, <code>agent.<wbr>workspace/<wbr>v1</code>, <code>agent.<wbr>search/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -35,7 +35,7 @@ Real-world questions needing reasoning, web research and file understanding.
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `gaia` | Original · No agent · Any of your choice | `temperature` |
+| `gaia` | Model only · Any of your choice | `temperature` |
 
 ## Options
 

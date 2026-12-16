@@ -3,29 +3,30 @@
 {% from "catalogue/use_bundle.html" import use_bundle %}
 {% set plural = 'Agents' if kind == 'agent' else 'Modules' %}
 {% block title %}{{ title }} · Nullius{% endblock %}
-{% block crumb %}/ <a href="{{ url_for('agents_page' if kind == 'agent' else 'features_page') }}">{{ 'agents' if kind == 'agent' else 'Modules' }}</a> / {{ e.d.key }}{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('agents_page' if kind == 'agent' else 'features_page') }}">{{ 'Agents' if kind == 'agent' else 'Modules' }}</a> / {{ e.d.label }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">{% endblock %}
 {% block body %}
-{# One of the standard's agents (or Modules): its definition, the ports it proved, what it can run. docs/standard.md #}
+{# One of the standard's agents (or Modules): its definition, its kits' scores, what it can run. docs/standard.md #}
 <div class="std-index">
   {% set d = e.d %}
   {% set tags %}
     {% if kind == 'module' %}<span class="cat-tag">{{ d.kind }}</span>{% endif %}
-    <span class="std-tag">{{ e.protocol }}</span>
+    {% for p in e.protocol %}<span class="std-tag">{{ p }}</span>{% endfor %}
     {% if kind == 'agent' %}<span class="origin-tag {{ origin }}">{{ origin|capitalize }}</span>{% endif %}
     {% if d.example %}<span class="std-tag" title="Nullius's own, to read or copy - not an agent to compare">example</span>{% endif %}
     {% if versions %}<span class="std-tag">{{ 'default version' if d._version == d._default else 'not the default version' }}</span>{% endif %}
   {% endset %}
-  {% set actions %}{% if restore_bundle and local %}{{ use_bundle('agents' if kind == 'agent' else 'modules', d.key, csrf) }}{% endif %}{% endset %}
+  {% set actions %}{% if 'way' in d.get('options', {}) %}{# ACP or its CLI: each way its own proofs, and what it runs #}<nav class="seg-toggle" aria-label="Interface">{% set at = {'v': d._version} if versions else {} %}{% for w in d.options.way['values'] %}<a href="{{ url_for('agent_page', key=d.key, **(dict(at, way=w) if w != 'acp' else at)) }}" aria-current="{{ 'true' if w == way else 'false' }}">{{ d.options.way.names[w] }}</a>{% endfor %}</nav>{% endif %}
+    {%- if restore_bundle and local %}{{ use_bundle('agents' if kind == 'agent' else 'modules', d.key, csrf) }}{% endif %}{% endset %}
   {% set mark %}<span class="std-mark">{{ agent_mark(kind, d.key, d.label) }}</span>{% endset %}
   {{ page_head(d.label, sub=tags, actions=actions, mark=mark, id='std-' ~ d.key) }}
   <section class="std-card" id="{{ d.key }}" aria-labelledby="std-{{ d.key }}">
     <p class="std-summary">{{ d.summary }}</p>
     {% if versions %}
-    {# Each version has its own pins and its own proofs: a new release is offered only once it has proven its ports. #}
+    {# Each version has its own pins and its own kit scores; a new release runs as soon as it is added, whatever they are. #}
     <nav class="std-versions" aria-label="Versions">
       <span>Versions</span>
-      {% for x in versions %}<a href="{{ url_for('agent_page' if kind == 'agent' else 'feature_page', key=d.key, v=x.v) }}"{% if x.current %} aria-current="page"{% endif %}><b>{{ x.v }}</b><small>{{ x.proven }}/{{ x.ports }} proven{{ ' · default' if x.default else '' }}{% if x.origin %} <span class="origin-tag {{ x.origin }}">{{ x.origin|capitalize }}</span>{% endif %}</small></a>{% endfor %}
+      {% for x in versions %}<a href="{{ url_for('agent_page' if kind == 'agent' else 'feature_page', key=d.key, v=x.v, **({'way': way} if way == 'cli' else {})) }}"{% if x.current %} aria-current="page"{% endif %}><b>{{ x.v }}</b><small>{{ x.proven }}/{{ x.ports }} kits passed{{ ' · default' if x.default else '' }}{% if x.origin %} <span class="origin-tag {{ x.origin }}">{{ x.origin|capitalize }}</span>{% endif %}</small></a>{% endfor %}
     </nav>
     {% endif %}
     {% set upstream = d.get('upstream', {}) %}
@@ -38,6 +39,7 @@
         {% if upstream.package %}<div><dt>Package</dt><dd><code>{{ upstream.package }}</code></dd></div>{% endif %}
         {% set version = upstream.tag or upstream.version %}
         {% if version and not (upstream.tested and upstream.tested.startswith(version)) %}<div><dt>Version</dt><dd><code>{{ version }}</code></dd></div>{% endif %}
+        {% if upstream.adapter and way != 'cli' %}<div><dt>ACP adapter</dt><dd><code>{{ upstream.adapter.package }} {{ upstream.adapter.version }}</code><small>{{ upstream.adapter.license }}</small></dd></div>{% endif %}
         {% if upstream.tested %}<div><dt>Commit</dt><dd><code title="{{ upstream.tested }}">{{ upstream.tested[:12] }}</code></dd></div>{% endif %}
         {% if upstream.license and upstream.license != 'unknown' %}<div><dt>Licence</dt><dd>{{ upstream.license }}</dd></div>{% endif %}
       </dl>
@@ -60,14 +62,14 @@
     <div class="std-cols">
       <div>
         <table class="std-ports">
-          <thead><tr><th scope="col">Ports</th><th scope="col">Proven</th></tr></thead>
+          <thead><tr><th scope="col">Ports</th><th scope="col">Kit</th></tr></thead>
           <tbody>
           {% for r in e.ports %}
             <tr class="st-{{ r.state|replace(' ', '-') }}">
               <td><b class="std-portname"{% if r.kit %} title="Kit v{{ r.kit.version }} · {{ r.kit.checks }} checks: {{ r.kit.says }}"{% endif %}>{% if r.kit %}<a href="{{ url_for('kit_page', key=r.kit.key) }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}</b> <code class="std-portid">{{ r.port }}</code><small>{{ r.summary }}</small>
-                  {% if r.skills %}<details class="std-skills-list"><summary>Skills <span class="muted small">{{ r.skills|selectattr('shown')|list|length }}/{{ r.skills|length }}</span></summary><ul>{% for s in r.skills %}<li class="std-fidelity {{ 'ok' if s.shown else 'no' }}" title="{{ s.id }}{% if s.passed %} · {{ s.passed }}{% endif %}">{{ s.says }} <svg class="ic" aria-label="{{ 'Passed' if s.shown else 'Not proven' }}"><use href="{{ '#i-check' if s.shown else '#i-x' }}"/></svg></li>{% endfor %}</ul></details>{% endif %}
+                  {% if r.skills %}<details class="std-skills-list"><summary>Skills <span class="muted small">{{ r.skills|selectattr('shown')|list|length }}/{{ r.skills|length }}</span></summary><ul>{% for s in r.skills %}<li class="std-fidelity {{ 'ok' if s.shown else 'no' }}" title="{{ s.id }}{% if s.passed %} · {{ s.passed }}{% endif %}">{{ s.says }} <svg class="ic" aria-label="{{ 'Passed' if s.shown else 'Not proven' }}"><use href="{{ '#i-check' if s.shown else '#i-x-circle' }}"/></svg></li>{% endfor %}</ul></details>{% endif %}
                   {% if not r.kit %}<small class="std-kit">No kit yet: nothing can prove it until a benchmark needs it.</small>{% endif %}</td>
-              <td>{% if r.record %}<b title="kit v{{ r.proof_kit }}{% if r.record.backend %}, {{ 'local processes' if r.record.backend == 'local' else 'container' }}{% endif %}">{{ r.record.passed }}</b>{% if r.older_kit %}<small class="std-kit" title="{{ r.older_kit }}">Recheck port</small>{% endif %}
+              <td>{% if r.record %}<b title="{{ '' if r.record.ok else 'Failed: ' }}kit v{{ r.proof_kit }}{% if r.record.backend %}, {{ 'local processes' if r.record.backend == 'local' else 'container' }}{% endif %}">{{ r.record.passed }}</b>{% if r.recheck %}<small class="std-kit" title="{{ r.recheck }}">Recheck port</small>{% endif %}
                   {%- else %}<b>{{ r.state }}</b>{% endif %}</td>
             </tr>
           {% endfor %}
@@ -92,7 +94,7 @@
         {% if not e.fits %}<p class="std-none">No benchmark of the standard takes {{ 'an agent' if kind == 'agent' else 'a Module' }} yet.</p>{% endif %}
         <ul class="std-fits">
         {% for f in e.fits %}
-          {% if not f.why %}<li class="fit"><svg class="bench-mark" aria-hidden="true"><use href="{{ url_for('static', filename='catalogue/marks.svg') }}#bm-{{ f.key }}"/></svg><span><b>{{ f.label }}</b><small>needs {{ f.needs|join(', ') }}</small></span><a class="btn ghost" href="{{ url_for('new_run', standard=f.key, other=d._ref) }}">New run</a></li>
+          {% if not f.why %}<li class="fit"><svg class="bench-mark" aria-hidden="true"><use href="{{ url_for('static', filename='catalogue/marks.svg') }}#bm-{{ f.key }}"/></svg><span><b>{{ f.label }}</b><small>needs {{ f.needs|join(', ') }}</small></span><a class="btn ghost" href="{{ url_for('new_run', standard=f.key, other=d._ref, **({'way': way} if way == 'cli' else {})) }}">New run</a></li>
           {% else %}<li class="unfit"><svg class="bench-mark" aria-hidden="true"><use href="{{ url_for('static', filename='catalogue/marks.svg') }}#bm-{{ f.key }}"/></svg><span><b>{{ f.label }}</b><small>{{ f.why|join('; ') }}</small></span></li>{% endif %}
         {% endfor %}
         </ul>
@@ -105,6 +107,7 @@
       <form method="post" action="{{ url_for('agent_check' if kind == 'agent' else 'feature_check', key=d.key) }}">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         {% if versions %}<input type="hidden" name="version" value="{{ d._version }}">{% endif %}
+        {% if way == 'cli' %}<input type="hidden" name="way" value="cli">{% endif %}
         <p>Test its ports with the selected model. Results update its proofs.</p>
         {% if providers %}
         <div class="std-form">

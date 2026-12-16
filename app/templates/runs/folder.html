@@ -3,15 +3,15 @@
 {% from '_page.html' import page_head %}
 {#- A job folder of several agents (parse.views_of): one row per view, in its config's order; a link only where its id opens it. #}
 {% block title %}{{ folder }} · Nullius{% endblock %}
-{% block crumb %}/ {{ folder }}{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('index') }}">Runs</a> / {{ folder }}{% endblock %}
 {% block head %}<script src="{{ url_for('static', filename='tables.js') }}"></script>{% endblock %}
 {% macro view_tr(r) %}{% endmacro %}
 {% block body %}
 {{ page_head(folder, mono=true) }}
-{% set cols = [dict(key='agent', label='Agent'), dict(key='model', label='Model'),
+{% set cols = [dict(key='agent', label='Setup'), dict(key='model', label='Model'),
                dict(key='trials', label='Trials', type='num'), dict(key='run', label='Run', width='expand')] %}
 {% call(r, c) table('views', cols, views, view_tr, noun='runs', sort=false) %}{% set j, opens = r %}
-  {%- if c.key == 'agent' %}{% call cell(c) %}{% if opens %}<a href="{{ url_for('job', job_id=j.job_id) }}">{{ j.agent_label or j.job_id }}</a>{% else %}{{ j.agent_label or j.job_id }}{% endif %}{% endcall %}
+  {%- if c.key == 'agent' %}{% call cell(c) %}{% if opens %}<a href="{{ url_for('job', job_id=j.job_id) }}">{{ j.agent_label|agentname or j.job_id }}</a>{% else %}{{ j.agent_label|agentname or j.job_id }}{% endif %}{% endcall %}
   {%- elif c.key == 'model' %}{% call cell(c, class='mono') %}{{ j.model_label }}{% endcall %}
   {%- elif c.key == 'trials' %}{% call cell(c) %}{{ j.trials|length }}{% endcall %}
   {%- else %}{% call cell(c, class='mono small') %}{{ j.job_id }}{% endcall %}{% endif %}

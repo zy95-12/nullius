@@ -22,7 +22,7 @@ uv tool install nullius-eval
 nullius serve
 ```
 
-A specific version: `uv tool install nullius-eval==0.3.0`.\
+A specific version: `uv tool install nullius-eval==0.4.0`.\
 The main branch, from source:
 
 ```bash
@@ -59,9 +59,9 @@ The import skills: `/import-benchmark`,
 
 ### Prove it fits
 
-A benchmark names the ports it needs; an agent or a Module offers a port once its kit passes. Only pairs that fit are offered; a refusal names the missing port.
+A benchmark names the ports it needs; an agent or a Module offers the ports its interface carries. A pair missing one is refused, naming the port.
 
-<img src="docs/assets/nullius/readme/fit.svg" alt="A benchmark and an agent connect through a required port that the agent has proven." width="800">
+<img src="docs/assets/nullius/readme/fit.svg" alt="A benchmark and an agent connect through a port the benchmark needs and the agent offers." width="800">
 
 ### Check the benchmark
 
@@ -91,7 +91,7 @@ The same benchmark before and after a change: the tasks both runs share, the one
 
 <img src="docs/assets/nullius/readme/compare.svg" alt="A shared task across two runs: different outcomes, total time and token usage, with each trial opening into its evidence." width="800">
 
-*Illustrated with one recorded task; `—` means not recorded.*
+*Illustrated with one recorded task; `–` means not recorded.*
 
 ## Ways to run
 
@@ -108,7 +108,7 @@ The same benchmark before and after a change: the tasks both runs share, the one
 | **Adjusted solve rate** | How many resolved, leaving out infrastructure failures? |
 | **Mean score** | For a scored benchmark (a token F1): how high? |
 
-A run with no verdict shows `—`, not 0%.
+A run with no verdict shows `–`, not 0%.
 
 | You see | It can mean | Where |
 |---|---|---|

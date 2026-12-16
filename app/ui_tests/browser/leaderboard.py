@@ -148,14 +148,14 @@ class LeaderboardBrowser(unittest.TestCase):
         key = goose.get_attribute("data-key")
         self.selection("agents")
         self.page.locator(f'[data-choose="row"]:not([value="{key}"])').uncheck()
-        expect(self.page.locator('#lb-tab-agents')).to_have_text("Agents 1 of 2")   # the draft's count
+        expect(self.page.locator('#lb-tab-agents')).to_have_text("Setups 1 of 2")   # the draft's count
         self.apply()
         expect(self.page).to_have_url(re.compile(f"row={re.escape(key)}"))
         expect(retrieval).to_contain_text("3 shared")
         expect(goose.locator('[data-col="rank"]')).to_have_text("1")
         # none counted is an empty `row=`, never every row
         self.selection("agents")
-        expect(self.page.locator('#lb-tab-agents')).to_have_text("Agents 1 of 2")
+        expect(self.page.locator('#lb-tab-agents')).to_have_text("Setups 1 of 2")
         self.page.locator(f'[data-choose="row"][value="{key}"]').uncheck()
         self.apply()
         expect(self.page).to_have_url(re.compile(r"row=(&|$)"))
@@ -220,6 +220,22 @@ class LeaderboardBrowser(unittest.TestCase):
         expect(self.page.locator('#lb-evidence')).to_be_visible()
         self.assertFalse(self.errors)
 
+    def test_tab_from_a_radar_s_point_enters_its_card_and_tab_from_the_card_leaves_it(self):
+        self.stack.enter_context(patch.object(labels, "load", lambda benchmarks: {
+            key: labels.check({"schema": 1, "labels": [{"axes": ["Retrieval", "Work"]}] if key == "gaia" else []},
+                              [b for b in benchmarks if b["key"] == key]) for key in {b["key"] for b in benchmarks}}))
+        self.open("/leaderboard")
+        link = self.page.locator('#lb-evidence a').last
+        for chart, axis in (("radars-domains", "Work"), ("radars-capabilities", "Retrieval")):
+            point = self.page.locator(f'[data-chart="{chart}"] circle.lb-point:not(.lb-comparison)[data-axis="{axis}"]')
+            point.focus()
+            self.page.keyboard.press("Tab")                            # either radar's point reaches its card
+            expect(link).to_be_focused()
+            self.page.keyboard.press("Tab")                            # and the card's last link leaves it
+            self.assertFalse(self.page.evaluate("document.getElementById('lb-evidence').contains(document.activeElement)"), chart)
+            self.assertFalse(self.page.evaluate(f"document.querySelector('[data-chart=\"{chart}\"]').contains(document.activeElement)"), chart)
+        self.assertFalse(self.errors)
+
     def test_an_axis_name_says_what_the_axis_is_and_its_node_keeps_the_evidence(self):
         self.open("/leaderboard")
         evidence = self.page.locator('#lb-evidence')
@@ -230,7 +246,7 @@ class LeaderboardBrowser(unittest.TestCase):
         expect(evidence.locator('strong')).to_have_text('Retrieval')
         expect(evidence.locator('p')).to_have_text(said)
         radar.locator('circle.lb-point:not(.lb-comparison)[data-axis="Retrieval"]').dispatch_event('pointerover')
-        expect(evidence.locator('strong')).to_have_text('Retrieval · Codex')
+        expect(evidence.locator('strong')).to_have_text('Retrieval · Codex · model')
         # the strips' and the table's axis names open the same card; focus does as a hover does
         self.page.locator('[data-chart="strips-capabilities"] [data-axis-name="Retrieval"]').focus()
         expect(evidence.locator('p')).to_have_text(said)
@@ -248,7 +264,7 @@ class LeaderboardBrowser(unittest.TestCase):
         for width, height in ((1400, 1000), (390, 844)):
             self.page.set_viewport_size({"width": width, "height": height})
             self.open("/leaderboard")
-            for target, said in ((radar.locator('circle.lb-point:not(.lb-comparison)[data-axis="Work"]'), 'Work · Codex'),
+            for target, said in ((radar.locator('circle.lb-point:not(.lb-comparison)[data-axis="Work"]'), 'Work · Codex · model'),
                                  (radar.locator('[data-node="label:Work"]'), 'Work')):
                 self.page.mouse.move(0, 0)
                 target.scroll_into_view_if_needed()
@@ -317,14 +333,14 @@ class LeaderboardBrowser(unittest.TestCase):
         head.click()
         self.assertLessEqual(head.evaluate("th=>th.scrollWidth-th.clientWidth"), 0)   # a sorted name and its arrow are whole
         head.click()                                                   # ascending: Goose before Codex
-        expect(names.first).to_have_text('Goose')
+        expect(names.first).to_have_text('Goose · model')
         self.page.locator('[data-family="domains"]').click()
         expect(self.page.locator('th[data-sorted]')).to_have_count(0)
-        expect(names.first).to_have_text('Codex')                      # no domain is labelled here: the names' order
+        expect(names.first).to_have_text('Codex · model')              # no domain is labelled here: the names' order
         self.page.locator('[data-tools-btn="sort"]').click()
         listed = [t.strip() for t in self.page.locator('[data-tools="sort"] fieldset').first.locator('label:visible').all_inner_texts()]
         # the columns the table shows, and columns only: a domain with no shared task keeps its column
-        self.assertEqual(listed, ['Default', '#', 'Agent', 'Overall', 'Mean score', 'pass^3', 'Travel', 'Dining', 'Shopping', 'Finance', 'Health', 'Home', 'Work', 'Mathematics', 'Natural sciences', 'Telecommunications', 'Software engineering',
+        self.assertEqual(listed, ['Default', '#', 'Setup', 'Overall', 'Mean score', 'pass^3', 'Travel', 'Dining', 'Shopping', 'Finance', 'Health', 'Home', 'Work', 'Mathematics', 'Natural sciences', 'Telecommunications', 'Software engineering',
                                   'Steps', 'Time', 'Tool calls', 'Cost'])
         # Columns lists the shown family's axes and never the other's
         columns = lambda: {t.strip() for t in self.page.locator('[data-tools="columns"] label:visible').all_inner_texts()}
@@ -344,9 +360,9 @@ class LeaderboardBrowser(unittest.TestCase):
         # Default is the shown family's ranking, whatever the page first came in
         self.page.locator('[data-tools="sort"] input[value="agent"]').check()
         self.page.locator('[data-tools="sort"] input[data-sort-dir][value="desc"]').check()
-        expect(names.first).not_to_have_text('Codex')
+        expect(names.first).not_to_have_text('Codex · model')
         self.page.locator('[data-tools="sort"] input[data-sort-col][value=""]').check()
-        expect(names.first).to_have_text('Codex')
+        expect(names.first).to_have_text('Codex · model')
         self.assertFalse(self.errors)
 
     def test_an_empty_axis_says_0_shared_and_every_task_is_never_ranked(self):
@@ -619,7 +635,7 @@ class LeaderboardBrowser(unittest.TestCase):
         self.assertIn("hide_run=goose", self.page.url)
         self.assertFalse(self.errors)
 
-    def test_pickers_name_twins_apart_and_measures_round_as_they_read(self):
+    def test_a_row_is_an_agent_its_version_and_its_model_and_measures_round_as_they_read(self):
         runs = []
         for name, agent, model, backend, passed, seconds, cost in (("a", "codex", "gpt-a", "", 2, 119.6, .004), ("b", "codex", "gpt-b", "", 1, 40, 1),
                                                                     ("d", "codex", "gpt-a", "docker", 0, 40, 1), ("g", "goose", "", "", 1, 40, 1)):
@@ -633,12 +649,12 @@ class LeaderboardBrowser(unittest.TestCase):
         self.open('/leaderboard?never_run=show')
         options = self.page.locator('[data-agent-select]').first.locator('option').all_inner_texts()
         self.assertEqual(len(options), len(set(options)))               # no two rows read the same
-        self.assertEqual([o for o in options if o.startswith('Codex')], ['Codex gpt-a', 'Codex gpt-b', 'Codex gpt-a docker'])   # whatever differs
+        self.assertEqual([o for o in options if o.startswith('Codex')], ['Codex · gpt-a', 'Codex · gpt-b'])   # whatever backend its runs had
         first = self.page.locator('tbody tr:visible').first
         self.assertEqual((first.locator('[data-col="time"]').inner_text(), first.locator('[data-col="cost"]').inner_text()), ('2m 00s', '$0.0040'))
         versus = self.page.locator('[data-vs-select]').first.locator('option').all_inner_texts()
-        self.assertNotIn('Codex gpt-a', versus)                         # the chosen agent is not its own comparison
-        self.assertIn('Codex gpt-b', versus)
+        self.assertNotIn('Codex · gpt-a', versus)                       # the chosen agent is not its own comparison
+        self.assertIn('Codex · gpt-b', versus)
         search = self.page.locator('#leaderboard-table-tools [data-search]')
         search.fill('gpt-b')                                            # a row is found by what its name shows
         expect(self.page.locator('tbody tr:visible')).to_have_count(1)
@@ -649,6 +665,15 @@ class LeaderboardBrowser(unittest.TestCase):
         self.page.keyboard.press('Enter')                               # a strip's dot answers the keyboard
         expect(self.page.locator('[data-chart="strips-capabilities"] i.lb-me').first).to_have_attribute('aria-label', chosen)
         expect(self.page.locator('[data-chart="strips-capabilities"] i.lb-me').first).to_be_focused()   # and keeps the focus
+        inside = "() => !!document.activeElement.closest('[data-chart=\"strips-capabilities\"]')"
+        self.page.keyboard.press('Tab')                                 # a chart is one Tab stop, redrawn or not
+        self.assertFalse(self.page.evaluate(inside))
+        self.page.keyboard.press('Shift+Tab')                           # back to the mark it left from
+        expect(self.page.locator('[data-chart="strips-capabilities"] i.lb-me').first).to_be_focused()
+        self.page.keyboard.press('Home')                                # its marks are the arrow keys'
+        expect(self.page.locator('[data-chart="strips-capabilities"] .lb-axis-name').first).to_be_focused()
+        self.page.keyboard.press('ArrowDown')
+        expect(self.page.locator('[data-chart="strips-capabilities"] .lb-axis-name').nth(1)).to_be_focused()
         # choosing a row that has no score shows that row in the pickers too
         self.page.locator('#leaderboard-table tbody tr', has_text='DigitalMate').locator('.lb-agent').click()
         expect(self.page.locator('#lb-card h2')).to_have_text('DigitalMate')
@@ -666,13 +691,38 @@ class LeaderboardBrowser(unittest.TestCase):
         self.page.locator('[data-chart="radars-capabilities"]').scroll_into_view_if_needed()
         self.page.wait_for_timeout(700)  # settle the first visibility animation
         self.page.evaluate("window.oldRadar=document.querySelector('[data-chart=\"radars-capabilities\"] svg')")
-        point = self.page.locator('#lb-scatter g[data-select][aria-label="Goose"]')
+        point = self.page.locator('#lb-scatter g[data-select][aria-label="Goose · model"]')
         point.focus()
         self.page.evaluate("window.oldPoint=document.activeElement")
         self.page.keyboard.press("Enter")
-        expect(self.page.locator('#lb-card h2')).to_have_text('Goose')
+        expect(self.page.locator('#lb-card h2')).to_have_text('Goose · model')
         self.assertTrue(self.page.evaluate("oldPoint.isConnected && document.activeElement===oldPoint && oldRadar===document.querySelector('[data-chart=\"radars-capabilities\"] svg')"))
         self.assertGreater(self.page.evaluate("document.querySelector('[data-chart=\"radars-capabilities\"]').getAnimations({subtree:true}).length"), 0)
+        self.assertFalse(self.errors)
+
+    def test_a_scatter_name_without_room_waits_for_hover_or_focus(self):
+        agents = [r["agent"] for r in service.document([], never_run="show")["rows"]]
+        self.jobs[:] = [self.run_of(agent, 5 + i % 2, 10, dur_agent=60 + i) for i, agent in enumerate(agents)]
+        self.open('/leaderboard')
+        shown = """() => [...document.querySelectorAll('#lb-scatter g[data-select]')].map(g => {
+            const box = e => e.getBoundingClientRect(), names = [...g.querySelectorAll('.lb-name, .lb-version')].filter(t => getComputedStyle(t).visibility === 'visible').map(box);
+            return {mark: box(g.querySelector('[data-node="tile"]')), names}; })"""
+        hit = lambda a, b: a["left"] < b["right"] and b["left"] < a["right"] and a["top"] < b["bottom"] and b["top"] < a["bottom"]
+        points = self.page.evaluate(shown)
+        self.assertGreater(len(points), 10)
+        named = [p for p in points if p["names"]]
+        self.assertLess(len(named), len(points))                        # crowded: some marks go unnamed
+        for p in named:
+            for q in points:
+                if q is not p:
+                    self.assertFalse(any(hit(n, q["mark"]) or any(hit(n, m) for m in q["names"]) for n in p["names"]))
+        spare = self.page.locator('#lb-scatter g.lb-spare').first
+        spare.locator('[data-node="tile"]').hover(force=True)
+        expect(spare.locator('.lb-name')).to_be_visible()
+        self.page.mouse.move(0, 0)
+        self.page.keyboard.press('Shift')                               # the keyboard's focus names it too
+        spare.focus()
+        expect(spare.locator('.lb-name')).to_be_visible()
         self.assertFalse(self.errors)
 
     def test_best_compares_each_axis_with_the_highest_agent_shown(self):
@@ -760,6 +810,13 @@ class LeaderboardBrowser(unittest.TestCase):
         expect(note).to_have_text(f'6–{min(total, 10)} of {total}')        # the table turned to its page
         expect(sixth).to_be_visible()
         expect(sixth).to_have_class(re.compile(r'\blb-sel\b'))
+        expect(sixth.locator('.lb-agent')).to_have_attribute('aria-pressed', 'true')     # the selection is said, not only shown
+        expect(self.page.locator('.lb-agent[aria-pressed="true"]')).to_have_count(1)
+        name = sixth.locator('[data-name]').inner_text()
+        expect(self.page.get_by_role('article', name=name)).not_to_have_attribute('aria-live', 'polite')   # redrawn too often to be read
+        expect(self.page.get_by_role('status').filter(has_text=name)).to_have_count(1)                       # the choice, said once
+        chip = sixth.locator('.lb-chip').first
+        self.assertEqual(chip.get_attribute('aria-label'), f"{name}, {chip.get_attribute('data-axis')} {chip.inner_text()}")
         self.assertFalse(self.errors)
 
     def test_medals_for_the_first_four_ranks_then_plain_numbers(self):
@@ -775,6 +832,25 @@ class LeaderboardBrowser(unittest.TestCase):
         self.assertEqual(medals.evaluate_all("e=>e.map(m=>m.getAttribute('aria-label'))"),
                          ["Rank 1, gold", "Rank 1, gold", "Rank 3, bronze", "Rank 4, chocolate"])
         self.assertEqual(self.page.get_by_role('img', name='Rank 4, chocolate').count(), 1)
+        self.assertFalse(self.errors)
+
+    def test_keyboard_focus_rings_a_card_a_sticky_header_and_a_strip_dot_in_the_accent(self):
+        ring = """(e, pseudo) => { const s = getComputedStyle(e, pseudo), probe = document.createElement('i');
+            probe.style.color = 'var(--accent)'; document.body.append(probe);
+            const accent = getComputedStyle(probe).color; probe.remove();
+            return [document.activeElement === e && e.matches(':focus-visible'), s.outlineStyle, s.outlineWidth, s.outlineColor === accent]; }"""
+        for path, selector, pseudo in (('/benchmarks', '.bench-card .card-link', '::after'),
+                                       ('/leaderboard', '.grid.sortable thead th.sticky-col.sticky-edge', None),
+                                       ('/leaderboard', '.lb-track i', None)):
+            for theme, palette in (('light', 'charcoal'), ('dark', 'midnight')):
+                with self.subTest(path=path, theme=theme):
+                    self.open(path)
+                    self.page.evaluate("([t, p]) => Object.assign(document.documentElement.dataset, {theme: t, palette: p})", [theme, palette])
+                    target = self.page.locator(selector).first
+                    target.focus()
+                    self.page.keyboard.press('Shift+Tab')
+                    self.page.keyboard.press('Tab')     # reached from the keyboard, so :focus-visible
+                    self.assertEqual(target.evaluate(ring, pseudo), [True, 'solid', '2px', True])
         self.assertFalse(self.errors)
 
 

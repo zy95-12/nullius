@@ -4,7 +4,7 @@
         <form method="post" action="{{ url_for('launch_delete', key=L.key) }}">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
           <ul>{{ caller() }}</ul>
-          <p>{{ k }} folder{{ '' if k == 1 else 's' }} · {{ gone.bytes|filesizeformat }}{% if n %} · up to {{ n }} judgement{{ '' if n == 1 else 's' }}{% endif %}{% if wss %} · workspace{{ '' if wss|length == 1 else 's' }} {{ wss|join(', ') }}{% endif %}</p>
+          <p>{{ k|count }} folder{{ '' if k == 1 else 's' }} · {{ gone.bytes|size }}{% if n %} · up to {{ n|count }} judgement{{ '' if n == 1 else 's' }}{% endif %}{% if wss %} · workspace{{ '' if wss|length == 1 else 's' }} {{ wss|join(', ') }}{% endif %}</p>
           {% for r, h in gone.unanswered.items() %}<p><b>{{ h }}</b> has not answered the Stop: {{ r }} may still be running there, and its copy stays.</p>{% endfor %}
           {% for h, c in gone.hosts.items() %}<label><input type="checkbox" name="host" value="{{ h }}" checked> Its cop{{ 'y' if c == 1 else 'ies' }} on <b>{{ h }}</b></label>{% endfor %}
           <div class="launch-delete-acts"><button type="submit" formmethod="dialog" class="btn ghost" autofocus>Keep it</button><button type="submit" class="btn danger">Delete launch</button></div>
@@ -50,7 +50,11 @@
     const r = d.getBoundingClientRect();
     if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
   });
-  d.addEventListener('close', () => btn(key, cls)?.focus());   // the button again, though a refresh replaced its block
+  d.addEventListener('close', () => {
+    btn(key, cls)?.focus();   // the button again, though a refresh replaced its block
+    const u = new URL(location.href);   // ?delete= asks once: a reload does not ask again
+    if (u.searchParams.has('delete')) { u.searchParams.delete('delete'); history.replaceState(history.state, '', u); }
+  });
   const b = btn(new URLSearchParams(location.search).get('delete') || '', 'launch-delete-btn');
   if (b) { b.focus(); open(b); }
 })();

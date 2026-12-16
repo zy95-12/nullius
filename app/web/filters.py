@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import g, jsonify, render_template, request, url_for
+from markupsafe import Markup
 
-from nullius import ondisk, providers
+from nullius import NO_VALUE, ondisk, providers
 from nullius.judge import client as judge_client
 from nullius.runs import classify, parse
 from nullius import workspace
@@ -60,7 +61,7 @@ def category_name(key):
 
 @app.template_filter("pct")
 def _pct(value):
-    return "—" if value is None else f"{value * 100:.0f}%"
+    return NO_VALUE if value is None else f"{value * 100:.0f}%"
 
 
 @app.template_filter("score")
@@ -76,12 +77,22 @@ def _score(value):
     return re.sub(r"e([+-])0+", r"e\1", str(value))
 
 
+@app.template_filter("count")
+def _count(value):
+    """A count, thousands apart (`parse.count`)."""
+    return parse.count(value)
+
+
+@app.template_filter("size")
+def _size(value):
+    """A size in bytes (`parse.size`)."""
+    return parse.size(value)
+
+
 @app.template_filter("runtime")
 def _runtime(minutes):
-    """A run's start to finish: seconds under a minute, so a run of forty seconds is not "0m"."""
-    if minutes is None:
-        return "—"
-    return f"{minutes * 60:.0f}s" if minutes < 1 else f"{minutes:.0f}m"
+    """A run's start to finish, to the second (`parse.took`)."""
+    return NO_VALUE if minutes is None else parse.took(minutes * 60)
 
 
 @app.template_filter("try_mark")
@@ -120,7 +131,7 @@ def _hitrate(value):
     flattening it to 100.0% would hide exactly the artifact worth seeing.
     """
     if value is None:
-        return "—"
+        return NO_VALUE
     text = f"{value * 100:.1f}%"
     return f"{value * 100:.2f}%" if text == "100.0%" and value < 1 else text
 
@@ -133,7 +144,7 @@ def _share(value):
     six-second run is 0.0007% and rounding it away would read as "not measured".
     """
     if value is None:
-        return "—"
+        return NO_VALUE
     if value <= 0:
         return "0%"
     if value < 1:
@@ -146,11 +157,11 @@ def _tokens(value, kind="agent"):
     """Token count. For a control the zero is real, so render it as 0.
 
     For a real agent, 0/None means the run happened and we failed to capture
-    it — that stays "—". Same glyph for both would make a control look broken
+    it — that stays "–". Same glyph for both would make a control look broken
     and a broken measurement look deliberate.
     """
     if not value:
-        return "0" if kind == "control" else "—"
+        return "0" if kind == "control" else NO_VALUE
     if value >= 1_000_000:
         return f"{value / 1_000_000:.2f}M"
     if value >= 1_000:
@@ -160,9 +171,9 @@ def _tokens(value, kind="agent"):
 
 @app.template_filter("usd")
 def _usd(value, kind="agent"):
-    """Cost. A control genuinely spent $0.00; an agent with no figure shows —."""
+    """Cost. A control genuinely spent $0.00; an agent with no figure shows –."""
     if value is None:
-        return "$0.00" if kind == "control" else "—"
+        return "$0.00" if kind == "control" else NO_VALUE
     return f"${value:.4f}" if value < 0.01 else f"${value:.2f}"
 
 
@@ -174,13 +185,31 @@ def _cap(value):
 
 
 @app.template_filter("dsname")
-def _dsname(value):
-    return shared.dataset_title(value)
+def _dsname(value, benchmark=""):
+    return shared.dataset_title(value, benchmark)
+
+
+@app.template_filter("agentname")
+def _agentname(key):
+    return shared.names().agent(key)
+
+
+@app.template_filter("when")
+def _when(value):
+    """``parse.when`` in a ``<time>`` that ``static/when.js`` prints again in the browser's zone; a date alone, or
+    what is no time, as it is."""
+    at = parse.instant(value)
+    if at is None:
+        return parse.when(value)
+    return Markup('<time datetime="{}">{}</time>').format(at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), parse.when(at))
 
 
 @app.template_filter("dt")
 def _dt(value):
-    return value.strftime("%b %d  %H:%M") if value else "—"
+    return _when(value) if value else NO_VALUE
+
+
+app.add_template_filter(parse.day, "day")
 
 
 @app.template_filter("ts")
@@ -201,15 +230,7 @@ def _phase(value):
     return value if value >= 0.05 else 0
 
 
-@app.template_filter("secs")
-def _secs(value):
-    """Seconds to two decimals, minutes to two decimals from a minute on:
-    the clock behind them is finer than that, so rounding further would
-    hide a difference it measured.
-    """
-    if value is None:
-        return "—"
-    return f"{value:.2f}s" if value < 59.995 else f"{value / 60:.2f}m"
+_secs = app.template_filter("secs")(parse.secs)
 
 
 @app.template_filter("nsround")
@@ -226,7 +247,7 @@ def _nsdur(value):
     end. Rendering that as "0.00ms" would claim a measurement nobody made.
     """
     if value is None:
-        return "—"
+        return NO_VALUE
     # A unit hands over where its own figure would round to a thousand: "1.00ms", never "1000µs".
     if value < 1_000:
         return f"{value}ns"
@@ -236,9 +257,9 @@ def _nsdur(value):
         return f"{value / 1_000_000:.2f}ms"
     if value < 59_995_000_000:
         return f"{value / 1_000_000_000:.2f}s"
-    # Hands over to `secs`'s scale at the same mark and with its two decimals, so a trace covering
-    # an hour reads like the phase bar above it instead of as "3600.00s".
-    return f"{value / 60_000_000_000:.2f}m"
+    # Hands over to `secs`'s scale at the same mark, so a trace covering an hour reads like the phase bar above it
+    # instead of as "3600.00s".
+    return parse.took(value / 1_000_000_000)
 
 
 @app.template_filter("nsoff")
@@ -251,7 +272,7 @@ def _nsoff(value):
     19 digits imply. A difference between two stamps from the same clock is.
     """
     if value is None:
-        return "—"
+        return NO_VALUE
     if not value:
         return "0"          # the axis origin, not "+0ns"
     return "+" + _nsdur(value)
@@ -266,6 +287,7 @@ def _provider(value):
 # The latency table's rows, a global so the macro that draws it reads them wherever it is imported, and its times
 # as the commands print them.
 app.jinja_env.globals["LATENCY"] = parse.LATENCY
+app.jinja_env.globals["NO_VALUE"] = NO_VALUE
 app.jinja_env.filters["lasted"] = parse.lasted
 
 

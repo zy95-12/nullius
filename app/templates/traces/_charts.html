@@ -85,7 +85,7 @@
           <div class="ch-marker{{ ' flip' if m_at > 62 }}" style="left:{{ m_at }}%"><span>{{ c.marker.word }} {{ c.marker.ns|nsround }}</span></div>
           {% endif %}
           {% if c.form == 'histogram' %}
-          <div class="ch-cols">
+          <div class="ch-cols" data-roving>
             {% for col in c.columns %}
             {% set at = box.left(col.x) %}
             <div class="ch-col" tabindex="0" role="img" style="left:{{ at }}%;width:{{ box.width(col.w) }}%;--i:{{ loop.index0 }}"
@@ -104,7 +104,7 @@
             {% endfor %}
           </div>
           {% else %}
-          <div class="ch-zones">
+          <div class="ch-zones" data-roving>
             {% for r in c.readouts %}
             {% set at = box.left(r.x) %}
             <div class="ch-zone" tabindex="0" role="img" style="left:{{ box.left(r.left) }}%;width:{{ box.width(r.right - r.left) }}%;--at:{{ r.at }}%"

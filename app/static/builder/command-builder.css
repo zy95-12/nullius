@@ -203,8 +203,9 @@
 #nullius-builder [data-std-dataset] .std-ctl { justify-self: start; flex-wrap: nowrap; white-space: nowrap; }
 #nullius-builder .std-ctls { display: grid; justify-items: start; gap: 5px; min-width: 0; }
 
-/* A card group shares one row height, including cards with compatibility notes. */
+/* Card groups share one height; suite member rows fit their own labels. */
 #nullius-builder .nb-pick-grid { grid-auto-rows: 1fr; }
+#nullius-builder [data-suite-members] { grid-auto-rows: auto; }
 /* Settings-style rows: explanation left, a compact control right. */
 #nullius-builder label.nb-field.ui-field-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 38%); align-items: center; gap: 12px 24px; padding: 16px 0; margin: 0; border-bottom: 1px solid var(--nb-line); }
 #nullius-builder .ui-field-copy { color: var(--nb-text); font-size: 14px; font-weight: 500; }
@@ -230,6 +231,8 @@
   #nullius-builder .std-role-word { display: block; }
   #nullius-builder .std-role-word:empty { display: none; }
   #nullius-builder .std-role-cell:has(> .std-served[hidden]) > .std-role-word { display: none; }
+  #nullius-builder .std-role-cell:has(> .nb-reasoning:empty) > .std-role-word { display: none; }
+  #nullius-builder .std-role-word:only-child { display: none; }
 }
 
 /* Compact settings rows use one shared control column, including paired fields. */
@@ -279,12 +282,14 @@
 #nullius-builder .std-isolation small:empty { display: none; }
 #nullius-builder .std-boat-sizes .nb-tile { min-height: 60px; }
 #nullius-builder .std-boat-sizes .nb-tile-note { font-size: 13px; line-height: 1.4; }
-/* the Benchmark and Agent steps' grids: the card toolkit's (catalogue.css), fitted to the form */
+/* the Benchmark and Setup steps' grids: the card toolkit's (catalogue.css), fitted to the form */
 #nullius-builder .nb-step { border-radius: 0; margin: 0; }   /* catalogue.css has a .nb-step of its own */
 #nullius-builder .st-search-clear:focus-visible { outline-offset: 1px; }   /* style.css's ring, inside the search box's own */
 #nullius-builder :is(#nb-bench-grid, #nb-agent-grid) { margin-bottom: 20px; }
-#nullius-builder :is(#nb-bench-grid, #nb-agent-grid) .bench-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; grid-auto-rows: 1fr; }
-#nullius-builder :is(#nb-bench-grid, #nb-agent-grid) .bench-card { padding: 16px; gap: 10px; }
+#nb-agent-grid [data-setup-picks] { margin-bottom: 26px; }
+#nullius-builder #nb-agent-grid .bench-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; grid-auto-rows: 1fr; }
+#nullius-builder :is(#nb-bench-grid, #nb-agent-grid) .bench-card { padding: 16px; }
+#nullius-builder #nb-agent-grid .bench-card { gap: 10px; }
 #nullius-builder :is(#nb-bench-grid, #nb-agent-grid) .bench-card-title { font-size: 15px; }
 #nullius-builder :is(#nb-bench-grid, #nb-agent-grid) .std-tag { white-space: nowrap; }
 #nullius-builder :is(#nb-bench-grid, #nb-agent-grid) .card-link:focus-visible { outline: none; }

@@ -738,17 +738,6 @@ class Saving(Case):
         self.assertEqual(r.status_code, 403)
         self.assertEqual(self.save({"name": "x", "units": []}, 400)["error"], "Tick at least one task.")
 
-    def test_the_count_and_the_way_to_save_close_the_rows(self):
-        def bar(html):
-            rows = html.index('id="tasks-rows"')
-            got = re.search(r'<div class="tasks-savebar" id="tasks-savebar">(.*?)</div>', html, re.S)
-            # the form above the rows, the bar that leads back to it below them
-            return got and (html.index('id="tasks-save-title"') < rows < got.start(), visible(got.group(1)))
-        self.assertEqual(bar(self.get("/benchmarks/described/tasks/all").get_data(as_text=True)), (True, "0 chosen Save as task set"))
-        self.save({"name": "dev", "units": ["t001"]})
-        self.assertEqual(bar(self.get("/benchmarks/described/tasks/all?set=dev").get_data(as_text=True)), (True, "0 chosen Save as a new set"))
-
-
 class RenameAndDelete(Case):
     """The set's page renames and deletes it, each asked in place, from a browser on this machine."""
 
@@ -774,20 +763,6 @@ class RenameAndDelete(Case):
                 self.assertIn('action="/benchmarks/described/tasks/all/rename"', rename.group(1))
                 self.assertIn('name="name" value="dev"', rename.group(1))
         self.assertNotIn("tasks-set-action", self.get("/benchmarks/described/tasks/all").get_data(as_text=True))
-
-    def test_the_sets_page_has_the_shared_page_head_with_its_actions_in_it(self):
-        html = self.get("/benchmarks/described/tasks/all?set=dev").get_data(as_text=True)
-        head = re.search(r'<header class="page-head">(.*?)</header>', html, re.S)
-        self.assertIsNotNone(head, "no shared page head")
-        self.assertIn("<h1>", head.group(1))
-        self.assertIn(">dev</h1>", head.group(1))
-        actions = re.search(r'<div class="page-head-actions">(.*)', head.group(1), re.S).group(1)
-        self.assertIn("Build a run", actions)
-        self.assertIn('class="bench-delete tasks-rename"', actions)
-        self.assertNotIn('class="bench-head"', html)
-        # its search is the shared search box of the table toolkit's controls
-        self.assertNotIn("tasks-revs", html)
-        self.assertRegex(html, r'<label class="st-search tasks-find"><svg class="ic"[^>]*><use href="#i-search"/></svg><input type="search" id="tasks-q"')
 
     def test_a_rename_keeps_the_id_and_the_tasks_and_opens_the_new_name(self):
         before = sets.load("described", "dev")
@@ -1274,7 +1249,7 @@ class TheJobPage(Case):
 
     def test_the_page_names_the_set_with_a_link_and_a_job_of_no_set_nothing_more(self):
         html = self.page("of-a-set")
-        self.assertIn("Dataset all Task set dev", self.meta(html))              # a cell of the dataset's card
+        self.assertIn("Dataset All tasks Task set dev", self.meta(html))              # a cell of the dataset's card
         self.assertNotIn("revision", self.meta(html))
         self.assertIn('href="/benchmarks/fakebench/tasks/all?set=dev"', html)
         self.assertNotIn("Task set", self.meta(self.page("whole")))

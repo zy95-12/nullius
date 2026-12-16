@@ -159,15 +159,18 @@ class FailedProof(unittest.TestCase):
 
 
 class AgentPage(unittest.TestCase):
-    def test_each_proof_carries_its_kit_and_an_older_kit_says_so(self):
+    def test_each_score_carries_its_kit_and_an_older_kit_says_so(self):
         a = dict(definitions.load("agent", FIX)[0][0])
-        a["proven"] = dict(a.get("proven") or {}, **{"agent.tools/v1": {"passed": "2/2", "on": "2026-01-02", "model": "m"}})
+        a["proven"] = dict(a.get("proven") or {}, **{"agent.tools/v1": {"passed": "2/2", "on": "2026-01-02", "model": "m"},
+                                                      "failed": {"agent.search/v1": {"passed": "1/3", "kit_version": 1}}})
         current = definitions.kit
         with patch.object(definitions, "kit", side_effect=lambda port:
                           dict(current(port), kit_version=2) if port == "agent.tools/v1" else current(port)):
             page = recipe._other_page(a)
-        self.assertEqual(page["proven"]["agent.tools/v1"]["kit"], 1)
-        self.assertEqual(page["proven"]["agent.tools/v1"]["older"], "proven on kit v1; kit v2 is current")
+        self.assertEqual((page["kits"]["agent.tools/v1"]["kit"], page["kits"]["agent.tools/v1"]["ok"]), (1, True))
+        self.assertEqual(page["kits"]["agent.tools/v1"]["recheck"], "scored on kit v1; kit v2 is current")
+        self.assertEqual((page["kits"]["agent.search/v1"]["passed"], page["kits"]["agent.search/v1"]["ok"]), ("1/3", False))
+        self.assertNotIn("agent.conversation/v1", page["kits"])                         # a kit it has not run: no score
 
 
 class Keyless(unittest.TestCase):

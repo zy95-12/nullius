@@ -10,7 +10,7 @@
   .cmp-cell .strip-caption { margin: .9rem 0 .35rem; font-size: .78rem; color: var(--text-dim); }
   .cmp-cell .strip-caption:first-child { margin-top: 0; }
 </style>{% endblock %}
-{% block crumb %}/ <a href="{{ url_for('compare', pick=picks, cohort=cohort, view=view) }}">compare</a> / {{ task }}{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('compare', pick=picks, cohort=cohort, view=view) }}">Compare</a> / {{ task }}{% endblock %}
 {% import "traces/_charts.html" as ui %}
 
 {# Same shape as the trial page's `view_url`, so the shared chart macros can
@@ -39,7 +39,7 @@
   {% for p in panels %}
   <div class="cmp-head draggable-col" draggable="true" data-job="{{ p.selection.value }}" title="Drag to reorder">
     <div class="pane-title compare-trial-heading">
-      <h2>{{ p.job.agent_label or p.job.job_id }}</h2>
+      <h2>{{ p.job.agent_label|agentname or p.job.job_id }}</h2>
       <span class="compare-trial-tags">
       {% if p.job.is_control %}<span class="chip-control"
         title="Harbor control: applies the gold patch or does nothing. Never calls a model, and never ranked.">control</span>{% endif %}
@@ -61,7 +61,7 @@
     {% if p.attempt_links %}
     <div class="attempt-head">
       <span class="attempt-count">{{ attempt_count(p.tried) }}</span>
-      <nav class="attempt-tabs" aria-label="Attempts by {{ p.job.agent_label or p.job.job_id }}">
+      <nav class="attempt-tabs" aria-label="Attempts by {{ p.job.agent_label|agentname or p.job.job_id }}">
         {%- for a in p.attempt_links %}
         <a class="attempt-tab oc-{{ a.trial.outcome }}" href="{{ a.href }}" title="Attempt {{ loop.index }}: {{ a.trial.outcome_label }}"{% if a.current %} aria-current="page"{% endif %}>{{ ('Attempt ' if p.tried.n <= 4 else '') ~ loop.index }}</a>
         {%- endfor %}
@@ -80,29 +80,29 @@
        across the grid. #}
     {% set vocab = p.trial.vocab %}
     <dl class="pane-stats">
-      {% if vocab.gained %}<div><dt>{{ vocab.gained }}</dt><dd>{% if p.trial.f2p_pass or p.trial.f2p_fail %}<span class="ok">{{ p.trial.f2p_pass }}</span>/<span class="bad">{{ p.trial.f2p_fail }}</span>{% else %}<span class="faint">—</span>{% endif %}</dd></div>{% endif %}
-      {% if vocab.held %}<div><dt>{{ vocab.held }}</dt><dd>{% if p.trial.p2p_pass or p.trial.p2p_fail %}<span class="ok">{{ p.trial.p2p_pass }}</span>/<span class="bad">{{ p.trial.p2p_fail }}</span>{% else %}<span class="faint">—</span>{% endif %}</dd></div>{% endif %}
-      {% if vocab.has_patch %}<div><dt>Patch applied</dt><dd>{% if p.trial.patch_exists is none %}—{% else %}{{ 'Yes' if p.trial.patch_applied else 'No' }}{% endif %}</dd></div>{% endif %}
-      <div><dt>Agent time</dt><dd>{{ p.trial.dur_agent|secs }}</dd></div>
+      {% if vocab.gained %}<div><dt>{{ vocab.gained }}</dt><dd>{% if p.trial.f2p_pass or p.trial.f2p_fail %}<span class="{{ 'ok' if not p.trial.f2p_fail else 'bad' }}">{{ p.trial.f2p_pass }}</span> of {{ p.trial.f2p_pass + p.trial.f2p_fail }}{% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}</dd></div>{% endif %}
+      {% if vocab.held %}<div><dt>{{ vocab.held }}</dt><dd>{% if p.trial.p2p_pass or p.trial.p2p_fail %}<span class="{{ 'ok' if not p.trial.p2p_fail else 'bad' }}">{{ p.trial.p2p_pass }}</span> of {{ p.trial.p2p_pass + p.trial.p2p_fail }}{% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}</dd></div>{% endif %}
+      {% if vocab.has_patch %}<div><dt>Patch applied</dt><dd>{% if p.trial.patch_exists is none %}{{ NO_VALUE }}{% else %}{{ 'Yes' if p.trial.patch_applied else 'No' }}{% endif %}</dd></div>{% endif %}
+      <div><dt>Execution time</dt><dd>{{ p.trial.dur_agent|secs }}</dd></div>
       {# Emit these two unconditionally. pane-stats is a grid, so a panel with
          fewer items shifts every later metric up a row and the columns stop
          lining up. #}
-      <div><dt>Steps</dt><dd>{% if p.traj %}{{ p.traj.n_steps }}{% else %}<span class="faint">—</span>{% endif %}</dd></div>
+      <div><dt>Steps</dt><dd>{% if p.traj %}{{ p.traj.n_steps }}{% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}</dd></div>
       <div><dt>Tool calls</dt><dd>
         {%- if p.traj %}{{ p.traj.calls|length }}
         {%- if p.traj.n_failed_calls %} <span class="bad">({{ p.traj.n_failed_calls }} failed)</span>{% endif %}
-        {%- else %}<span class="faint">—</span>{% endif -%}
+        {%- else %}<span class="faint">{{ NO_VALUE }}</span>{% endif -%}
       </dd></div>
       <div><dt>Prompt size</dt><dd>{{ p.trial.n_input_tokens|tokens(p.job.kind) }}</dd></div>
       <div><dt>Fresh prompt</dt><dd>{{ (p.trial.n_input_tokens - p.trial.n_cache_tokens)|tokens(p.job.kind) }}</dd></div>
       <div><dt>Cached</dt><dd>{{ p.trial.n_cache_tokens|tokens(p.job.kind) }}</dd></div>
       <div><dt>Cached ratio</dt><dd>
-        {# 0 cached over 0 prompt is undefined, not 0% — controls get "—" here
+        {# 0 cached over 0 prompt is undefined, not 0% — controls get "–" here
            even though their token counts are real zeros. #}
-        {%- if p.trial.n_input_tokens %}{{ (100 * p.trial.n_cache_tokens / p.trial.n_input_tokens)|round|int }}%{% else %}—{% endif -%}
+        {%- if p.trial.n_input_tokens %}{{ (100 * p.trial.n_cache_tokens / p.trial.n_input_tokens)|round|int }}%{% else %}{{ NO_VALUE }}{% endif -%}
       </dd></div>
       <div><dt>Output tokens</dt><dd>{{ p.trial.n_output_tokens|tokens(p.job.kind) }}</dd></div>
-      <div><dt title="An estimate: priced by the agent from its price table over the recorded usage, not a figure from the provider. — where the agent recorded none">Cost (estimated)</dt>
+      <div><dt title="An estimate: priced by the agent from its price table over the recorded usage, not a figure from the provider. {{ NO_VALUE }} where the agent recorded none">Cost (estimated)</dt>
         <dd class="{{ '' if (p.trial.cost_usd or p.job.is_control) else 'faint' }}">{{ p.trial.cost_usd|usd(p.job.kind) }}</dd></div>
     </dl>
     {% endif %}
@@ -117,20 +117,20 @@
        control's empty setup leaves no stray sliver. #}
     <div class="bar phases">
       {% if p.trial.dur_env|phase %}<span class="seg ph-env" style="flex:{{ p.trial.dur_env|phase }}" title="Env {{ p.trial.dur_env|secs }}"></span>{% endif %}
-      {% if p.trial.dur_agent_setup|phase %}<span class="seg ph-setup" style="flex:{{ p.trial.dur_agent_setup|phase }}" title="Agent setup {{ p.trial.dur_agent_setup|secs }}"></span>{% endif %}
-      {% if p.trial.dur_agent|phase %}<span class="seg ph-agent" style="flex:{{ p.trial.dur_agent|phase }}" title="Agent {{ p.trial.dur_agent|secs }}"></span>{% endif %}
+      {% if p.trial.dur_agent_setup|phase %}<span class="seg ph-setup" style="flex:{{ p.trial.dur_agent_setup|phase }}" title="Preparation {{ p.trial.dur_agent_setup|secs }}"></span>{% endif %}
+      {% if p.trial.dur_agent|phase %}<span class="seg ph-agent" style="flex:{{ p.trial.dur_agent|phase }}" title="Execution {{ p.trial.dur_agent|secs }}"></span>{% endif %}
       {% if p.trial.dur_verifier|phase %}<span class="seg ph-verify" style="flex:{{ p.trial.dur_verifier|phase }}" title="Verify {{ p.trial.dur_verifier|secs }}"></span>{% endif %}
       {% if p.trial.dur_other|phase %}<span class="seg ph-other" style="flex:{{ p.trial.dur_other|phase }}" title="Other {{ p.trial.dur_other|secs }}: time in the trial that Harbor does not attribute to a phase: image pull, container start and teardown, artifact collection"></span>{% endif %}
     </div>
     <div class="legend" style="margin:.5rem 0 0">
       <span class="chip ph-env">Env <b>{{ p.trial.dur_env|secs }}</b></span>
       <span class="chip ph-setup">Setup <b>{{ p.trial.dur_agent_setup|secs }}</b></span>
-      <span class="chip ph-agent">Agent <b>{{ p.trial.dur_agent|secs }}</b></span>
+      <span class="chip ph-agent">Execution <b>{{ p.trial.dur_agent|secs }}</b></span>
       <span class="chip ph-verify">Verify <b>{{ p.trial.dur_verifier|secs }}</b></span>
       <span class="chip ph-other"
             title="Time Harbor does not attribute to a phase: image pull, container start and teardown, artifact collection">Other <b>{{ p.trial.dur_other|secs }}</b></span>
     </div>
-    {% else %}<span class="faint">—</span>{% endif %}
+    {% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}
   </div>
   {% endfor %}
 
@@ -218,7 +218,7 @@
         <span class="chip cat-{{ cat }}">{{ cat }} <b>{{ n }}</b></span>
       {% endfor %}
     </div>
-    {% else %}<span class="faint">—</span>{% endif %}
+    {% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}
   </div>
   {% endfor %}
 
@@ -233,7 +233,7 @@
     {% endif %}
     {% if p.trial and p.trial.f2p_failures %}
       <ul class="files tight">{% for f in p.trial.f2p_failures %}<li class="mono faint">{{ f }}</li>{% endfor %}</ul>
-    {% elif not (p.trial and p.trial.p2p_failures) %}<span class="faint">—</span>{% endif %}
+    {% elif not (p.trial and p.trial.p2p_failures) %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}
   </div>
   {% endfor %}
   {% endif %}
@@ -259,15 +259,15 @@
           <tr class="{% if c.failure %}row-failed{% endif %}">
             <td class="num faint">{{ c.step_id }}</td>
             <td><span class="cat-tag cat-{{ c.category }}"><span class="cat-dot"></span>{{ c.category }}</span></td>
-            <td class="mono faint clip" title="{{ c.target }}">{{ c.target or '—' }}</td>
-            <td class="clip">{% if c.failure %}<span class="bad" title="{{ c.failure }}"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg> {{ c.failure }}</span>
+            <td class="mono faint clip" title="{{ c.target }}">{{ c.target or NO_VALUE }}</td>
+            <td class="clip">{% if c.failure %}<span class="bad" title="{{ c.failure }}"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg> {{ c.failure }}</span>
                 {%- else %}<span class="faint">ok</span>{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    {% else %}<span class="faint">—</span>{% endif %}
+    {% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}
   </div>
   {% endfor %}
 
@@ -277,7 +277,7 @@
     {% if p.traj and p.traj.last_agent_message %}
       <details class="tc"><summary><span class="name">Show</span></summary>
         <pre class="msg">{{ p.traj.last_agent_message }}</pre></details>
-    {% else %}<span class="faint">—</span>{% endif %}
+    {% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}
   </div>
   {% endfor %}
 </div>

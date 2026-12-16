@@ -6,7 +6,7 @@ from nullius import charts as c
 
 
 def metric(*values, label="Metric", fmt=c.number):
-    return c.Metric(label, tuple(c.Value(label=f"run {i}", value=v, text="—" if v is None else str(v))
+    return c.Metric(label, tuple(c.Value(label=f"run {i}", value=v, text="–" if v is None else str(v))
                                       for i, v in enumerate(values)), fmt)
 
 
@@ -69,8 +69,8 @@ class Bars(unittest.TestCase):
     def test_a_missing_value_is_a_gap_with_no_mark_never_zero(self):
         p = c.bars(metric(3, None))
         self.assertEqual(len(shapes(p, "bar")), 1)
-        self.assertIn(("run 1", "—"), p.table[1])
-        self.assertIn(("—",), [t.lines for t in p.texts if "none" in t.cls.split()])
+        self.assertIn(("run 1", "–"), p.table[1])
+        self.assertIn(("–",), [t.lines for t in p.texts if "none" in t.cls.split()])
 
     def test_zero_and_negative_values_show_a_mark_on_each_side_of_zero(self):
         p = c.bars(metric(-2, 0, 3))
@@ -187,7 +187,7 @@ class Scatter(unittest.TestCase):
         self.assertLessEqual(max(span(t)[1] for t in ys), frame)                 # and clear of the plot
 
     def test_a_tag_is_the_caller_s_and_a_run_missing_either_value_has_no_dot(self):
-        x = c.Metric("X", (c.Value("a", 1, "1", tag="3"), c.Value("b", None, "—", tag="5"), c.Value("d", 2, "2", tag="6")))
+        x = c.Metric("X", (c.Value("a", 1, "1", tag="3"), c.Value("b", None, "–", tag="5"), c.Value("d", 2, "2", tag="6")))
         p = c.scatter(x, metric(1, 2, 3))
         self.assertEqual(len(shapes(p, "dot")), 2)
         self.assertEqual(sorted(t.lines[0] for t in p.texts if t.cls == "tag"), ["3", "6"])

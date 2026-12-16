@@ -137,6 +137,14 @@ class StandardWhere(CompilerCase):
                     continue
                 self.assertNotIn("disabled", offered)
 
+    def test_an_agent_where_every_unit_needs_a_container_runs_in_one(self):
+        tile = lambda html, v: re.search(r'<button [^>]*data-std-backend="%s"[^>]*>' % v, html).group(0)
+        html = self.draw(None, "r.others=[C.standard().agents[0].key];")["terminal-bench local"]
+        self.assertIn('aria-pressed="true"', tile(html, "container"))
+        self.assertIn('disabled aria-disabled="true" title="Every task needs a container"', tile(html, "local"))
+        self.assertNotIn("recorded as not run", html)
+        self.assertNotIn("disabled", tile(self.draw(None, "r.others=['nop'];")["terminal-bench local"], "local"))     # a check runs anywhere
+
     def test_a_setup_whose_option_needs_what_no_image_installs_is_not_offered_the_container(self):
         tile = lambda html: re.search(r'<button [^>]*data-std-backend="container"[^>]*>', html).group(0)
         gpu = self.draw(None, "r.bench_options={retriever:'flat-contriever-session'};")["longmemeval local"]
@@ -192,7 +200,7 @@ class StandardWhere(CompilerCase):
         schema = dict(self.schema, standardHere={"networkAgentOptions": {"web_tools": "off"}})
         program = ("const schema=" + json.dumps(schema) + ";const C=require(" + json.dumps(str(APP / "static/builder/command-builder-core.js")) + ")(schema);\n"
                    + "const S=C.STEP;let step=S.agent;const benchOptions=()=>'',controlChips=()=>'',icon=()=>'',note=()=>'',tile=()=>'',"
-                     "settingsTabs=tabs=>tabs.map(t=>t[2]).join('');\n"
+                     "participantWays=(rec,o)=>o.ways,settingsTabs=tabs=>tabs.map(t=>t[2]).join('');\n"
                    + line("esc") + line("words") + line("fixed") + cut("  const unitsOf = ", "  // the first clause")
                    + cut("  function standardForm(", "  function benchLimits(")
                    # the first agent that fits and has both settings, whichever the catalogue holds

@@ -2,8 +2,9 @@
 
 One document owns one entry's evidence, keyed by the declared version (the
 empty string for a definition without a version). A version block holds
-``proven`` and, for a flat agent or Module, its generated ``offers``.
-Versioned participants derive offers from their own proven ports as before.
+``proven``: each kit's last score, a failed one under ``proven.failed``. An
+``offers`` an older document stored is read and ignored: what a participant
+offers follows from how Nullius talks to it (``definitions.offers_of``).
 
 An existing document replaces all embedded evidence; an absent document keeps
 legacy definitions readable. Never combine evidence from different folders,
@@ -86,7 +87,7 @@ def validate(value: dict, d: dict, kind: str) -> None:
             if not isinstance(rec, dict):
                 refuse(f"versions.{v}.proven.{name}: an object")
             # Flat legacy entries can retain an old record after a pin changes:
-            # match.fit reports it as stale while each port is proven again.
+            # its page asks for the kit again (definitions.recheck).
             if "versions" in d and kind != "benchmark" and rec.get("version") not in (None, "", v):
                 refuse(f"versions.{v}.proven.{name}: proven on {rec['version']}, not {v}")
 
@@ -178,10 +179,7 @@ def attach(d: dict, kind: str, folder: str, user: str | None = None) -> dict:
     out = strip(d)
     for v, b in blocks(out).items():
         evidence = names.definition(copy.deepcopy(value["versions"].get(v, {})))
-        if "versions" in out:
-            # Flat -> versioned promotion retains its old proof file first.
-            # Once promoted, offers are derived from proven, never inherited.
-            evidence.pop("offers", None)
+        evidence.pop("offers", None)            # an older file's: what it offers is offers_of's, never stored
         b.update(evidence)
     return out
 

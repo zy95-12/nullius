@@ -83,12 +83,12 @@ class ScoredCutsTest(unittest.TestCase):
             self.assertFalse([p for p in definitions.problems(b, "benchmark") if "scored_cuts" in p])
         return b
 
-    def go(self, b, **kw):
+    def go(self, b, other=None, **kw):
         # a name of its own: two runs begun in the same second would otherwise share one job folder
         self.runs = getattr(self, "runs", 0) + 1
         kw = dict({"timeouts": {"agent": 3}, "retries": 0, "name": f"cuts-{self.runs}"}, **kw)
-        job_dir = run.run(b, definitions.get("agent", "fake", ROOT), model="m-1", provider="custom", jobs_root=self.tmp,
-                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, proving=True, **kw)
+        job_dir = run.run(b, other or definitions.get("agent", "fake", ROOT), model="m-1", provider="custom", jobs_root=self.tmp,
+                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, **kw)
         trials = {t.trial_name.split("__")[0]: t for t in parse.parse_job(job_dir).trials}
         records = {}
         for name in os.listdir(job_dir):
@@ -116,6 +116,11 @@ class ScoredCutsTest(unittest.TestCase):
             self.assertEqual((trials[u].exception_type, trials[u].reward), ("AgentTimeoutError", None), u)
             self.assertNotIn("cut", records[u]["standard"])
             self.assertEqual(trials[u].ended_by, "")
+        # an agent through its CLI is never cut: its timeout stays, the declaration or not
+        cli = dict(definitions.get("agent", "fake", ROOT), start={"command": [sys.executable, "-c", "import time; time.sleep(30)", "{prompt}"]})
+        trials, records = self.go(b, other=cli)
+        self.assertEqual((trials["stuck"].exception_type, trials["stuck"].reward), ("AgentTimeoutError", None))
+        self.assertNotIn("cut", records["stuck"]["standard"])
 
     def test_a_time_run_out_under_refused_calls_and_a_unit_where_nothing_moved_stay_errors(self):
         """Every call refused by the provider: its rate limit, tried again as before. No call answered and no
@@ -279,7 +284,7 @@ class EndedByTest(unittest.TestCase):
         it, before a cut after the benchmark's end, a tag up to ENDED_CHARS and a stop reason past it; a value that is
         not text is none."""
         long = "x" * (parse.ENDED_CHARS + 1)
-        cases = [((None, "turn"), "agent", "Agent"), ((None, "done"), "done", "Done"), ((None, "fail"), "fail", "Fail"),
+        cases = [((None, "turn"), "agent", "Answerer"), ((None, "done"), "done", "Done"), ((None, "fail"), "fail", "Fail"),
                  ((None, "steps"), "steps", "Step limit"), (("time", "turn"), "time", "Time limit"),
                  (("calls", "turn"), "calls", "Call limit"), (("end", "steps"), "steps", "Step limit"),
                  (("end", None), "end", "Task end"), ((None, None), "", ""),

@@ -376,7 +376,8 @@ def resolve(cfg: dict, results: List[dict], root: Optional[str] = None, say: Opt
         raise run.Refused(f"the job ran {plugged}, {_gone(kind, plugged, root)}")
     recorded = sorted({str((r.get("agent_info") or {}).get("version") or "") for r in results})
     now = str((other.get("upstream") or {}).get("version") or "")
-    if recorded and recorded != [now]:
+    # a name the version had before (its ``was``) is the same version
+    if recorded and not set(recorded) <= {now, *(other.get("was") or [])}:
         raise run.Refused(f"the job ran {plugged} {', '.join(v or 'with no version' for v in recorded)}, and {plugged} "
                           f"resolves to {now or 'no version'} now: start a new run to compare")
     same_wheels(std, [x for x in install.resolved(other).get("wheels") or [] if "path" in x])
@@ -642,7 +643,7 @@ def _prepare(job_dir, ids, *, reason, concurrency, retries, max_usd, env, say, l
     model = str(((cfg.get("agents") or [{}])[0] or {}).get("model_name") or "")
     dataset = str(((cfg.get("datasets") or [{}])[0] or {}).get("name") or "").partition("/")[2]
     prices = ((std.get("prices") or {}).get("models") or {})
-    r = run.Run(bench, other, regression="regression" in std, model=str((std.get("setup") or {}).get("asked") or model), provider=std.get("provider") or "openai",
+    r = run.Run(bench, other, model=str((std.get("setup") or {}).get("asked") or model), provider=std.get("provider") or "openai",
                 dataset=dataset or None, concurrency=concurrency or cfg.get("n_concurrent_trials") or 4,
                 jobs_root=os.path.dirname(job_dir), name=os.path.basename(job_dir), say=say, env=env,
                 unsandboxed=bool(std.get("unsandboxed")), judge_model=std.get("judge") or None,

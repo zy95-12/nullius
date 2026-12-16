@@ -4,9 +4,9 @@
 {% from '_cards.html' import cards %}
 {#- Category, what it evaluates and origin use the catalogue's filter menus. -#}
 {% set cols = [dict(key='icon', label='Mark', card='icon', table=false, class='bench-mark'), dict(key='title', label='Name', card='title', width='expand'),
-               dict(key='evaluates', label='Evaluates', card='badge', class='std-tag', filter='dropdown', filter_icon='target'),
-               dict(key='tasks', label='Tasks', card='stat', type='num'),
-               dict(key='category', label='Category', card='tag', class='cat-tag', filter='dropdown', width='expand'), dict(key='origin', label='Origin', class='origin-tag', filter='dropdown', filter_icon='origin'),
+               dict(key='evaluates', label='Evaluates', card='badge', card_row=true, class='std-tag', filter='dropdown', filter_icon='target'),
+               dict(key='tasks', label='Tasks', card='stat', card_side=true, type='num'),
+               dict(key='category', label='Category', card='badge', class='cat-tag', filter='dropdown', width='expand'), dict(key='origin', label='Origin', class='origin-tag', filter='dropdown', filter_icon='origin'),
                dict(key='runs', label='Runner', class='run-tag'), dict(key='domain', label='Domain', off=true)] %}
 {% set sort = ['title', 'tasks'] %}
-{{ cards('nb-benchmarks', cols, items, search='Search benchmarks', choices=choices, sort=sort, empty='No benchmark matches.', noun='benchmarks', layout=layout, default='cards') }}
+{{ cards('nb-benchmarks', cols, items, search='Search benchmarks', choices=choices, sort=sort, empty='No benchmark matches.', noun='benchmarks', layout=layout, default='cards', variant='benchmark') }}

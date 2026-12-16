@@ -42,7 +42,8 @@ import json
 import os
 from dataclasses import dataclass, field, replace
 
-from nullius import paths
+from nullius import NO_VALUE, paths
+from nullius.runs import parse
 from . import storage
 
 ORIGINS = ("official", "experiment")
@@ -240,17 +241,17 @@ class Catalog:
     def tasks_of(self, b: "Benchmark", datasets: list | None = None) -> tuple:
         """Its tasks as a number and a label, for a card: ``("500", "tasks")``,
         ``("500", "tasks each")`` when its datasets agree, ``("10–89", "tasks")``
-        when they do not, ``("—", "tasks")`` when none is recorded.
+        when they do not, ``("–", "tasks")`` when none is recorded.
         An explicit distinct task count takes precedence over those summaries.
         ``datasets``: one version's (``in_version``), its own counts."""
         if type(b.task_count) is int and b.task_count > 0:
-            return f"{b.task_count:,}", "tasks"
+            return parse.count(b.task_count), "tasks"
         counts = [d.tasks for d in (self.datasets_of(b) if datasets is None else datasets) if d.tasks]
         if not counts:
-            return "—", "tasks"
+            return NO_VALUE, "tasks"
         if len(set(counts)) == 1:
-            return f"{counts[0]:,}", "tasks each" if len(counts) > 1 else "tasks"
-        return f"{min(counts):,}–{max(counts):,}", "tasks"
+            return parse.count(counts[0]), "tasks each" if len(counts) > 1 else "tasks"
+        return f"{parse.count(min(counts))}–{parse.count(max(counts))}", "tasks"
 
     def in_version(self, b: "Benchmark", version: str) -> tuple:
         """(Benchmark, [Dataset]) as one version of it reads: the entry with that

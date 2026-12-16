@@ -7,10 +7,10 @@ import hashlib
 import ipaddress
 import secrets
 import os
-from urllib.parse import urlsplit
-from flask import abort, g, has_request_context, request, session
+from urllib.parse import urlencode, urlsplit
+from flask import abort, g, has_request_context, redirect, request, session, url_for
 from werkzeug.exceptions import Forbidden
-from nullius.runs import parse
+from nullius.runs import names as run_names, parse
 from nullius import execution
 from nullius.catalogue import catalog
 from nullius import workspace
@@ -68,23 +68,23 @@ def _sync_env_file():
         app.logger.warning("%s not read: %s", os.path.basename(ENV_FILE), getattr(e, "strerror", None) or e)
 
 
-# Display names for dataset slugs recorded by Harbor.
-DATASETS = {
-    "swe-bench-verified": {"title": "SWE-bench Verified"},
-    "swe-bench": {"title": "SWE-bench"},
-    "terminal-bench": {"title": "Terminal-Bench"},
-}
+def names() -> run_names.Names:
+    """The catalogue's names for a job's keys (``runs.names``), read once per request."""
+    if not has_request_context():
+        return run_names.Names()
+    if "names" not in g:
+        g.names = run_names.Names()
+    return g.names
 
 
-def dataset_title(name):
-    """Human name for a dataset slug, falling back to the slug itself."""
-    entry = DATASETS.get(name)
-    return entry["title"] if entry else name
+def dataset_title(name, benchmark=""):
+    """A recorded dataset's name (``Names.dataset``), falling back to the slug itself."""
+    return names().dataset(name, benchmark)
 
 
 # The runs table's columns, in render order, as _tables.html defines a column: its headers and Columns menu.
 COLUMNS = [
-    dict(key="run", label="Run", sticky=True), dict(key="agent", label="Agent"),
+    dict(key="run", label="Run", sticky=True), dict(key="agent", label="Setup"),
     dict(key="version", label="Version", title="The agent's version as the run recorded it, or the runner and its commit"),
     dict(key="start", label="Start", type="num", align="left"), dict(key="end", label="End", type="num", align="left", off=True),
     dict(key="time", label="Time", type="num"), dict(key="model", label="Model", off=True),
@@ -336,6 +336,18 @@ def _preserve_record_workspace(endpoint, values):
 
 def _find_job(jobs, job_id):
     return next((j for j in jobs if j.job_id == job_id), None)
+
+
+def held_elsewhere(job_id):
+    """A pasted link to a job's page without its workspace: this page in the workspace that
+    holds the job (``workspace.holding_job``), as a redirect. None when the workspace this
+    request reads holds it, or none does."""
+    held = workspace.holding_job(WS_HOME, job_id)
+    here = _record_workspace()
+    if not held or here is not None and any(ws.name == here.name for ws in held):
+        return None
+    args = [(k, v) for k, v in request.args.items(multi=True) if k != "workspace"] + [("workspace", held[0].name)]
+    return redirect(url_for(request.endpoint, **request.view_args, workspace=None) + "?" + urlencode(args))
 
 
 def _one_folder(job_id):

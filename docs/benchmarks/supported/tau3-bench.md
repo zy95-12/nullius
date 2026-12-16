@@ -12,7 +12,7 @@ Customer service with domain tools and a simulated user: airline, retail, teleco
 <tr><th>Runs on</th><td>Nullius, Harbor</td></tr>
 <tr><th>Tasks</th><td>375</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2506.07982">τ²-Bench: Evaluating Conversational Agents in a Dual-Control Environment</a>, arXiv · 2025</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>tools/<wbr>v1</code>, <code>agent.<wbr>conversation/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>tools/<wbr>v1</code>, <code>agent.<wbr>conversation/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -32,7 +32,7 @@ Customer service with domain tools and a simulated user: airline, retail, teleco
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `tau3-bench` | Original · τ³-bench LLM agent · Like the paper, Like the leaderboard or Any of your choice | `agent_reasoning_effort`, `max_errors`, `max_steps`, `retrieval`, `task_split`, `upstream_agent`, `user_reasoning_effort` |
+| `tau3-bench` | τ³-bench LLM agent · Like the paper, Like the leaderboard or Any of your choice | `agent_reasoning_effort`, `max_errors`, `max_steps`, `retrieval`, `task_split`, `upstream_agent`, `user_reasoning_effort` |
 
 ## Options
 

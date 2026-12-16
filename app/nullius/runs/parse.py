@@ -11,6 +11,7 @@ import errno
 import functools
 import hashlib
 import json
+import math
 import os
 import re
 import shlex
@@ -20,7 +21,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-from nullius import ondisk
+from nullius import NO_VALUE, ondisk
 from nullius.runs import artifacts
 from nullius.runs import verifier
 from nullius.runs import classify
@@ -33,9 +34,9 @@ DEFAULT_TRACE_NAME = "trace.json"
 # The shape this module produces. A workspace caches parsed Jobs keyed on it,
 # so bump it when a Trial or Job field is added, renamed or means something
 # new — otherwise a cache written by the old parse is read back as current.
-SCHEMA = "41"
+SCHEMA = "44"
 
-# What a rate-limit record in `agent/gateway.log` looks like. The agent's SDK
+# What a rate-limit record in a Harbor agent's `agent/gateway.log` looks like. The agent's SDK
 # retries a 429 below the harness, so a limit the run survived leaves nothing in result.json —
 # the outcome says `resolved` and the only evidence is the log. Three shapes
 # are counted: the exception class or the API's error code (`RateLimitError`,
@@ -49,6 +50,12 @@ RATE_LIMIT_RE = re.compile(
     rb"rate.?limit|too many requests"
     rb"|(?:status(?:[_ -]?code)?|error code|code|http(?:/\d(?:\.\d)?)?)\W{0,4}429(?!\w|\.\d)",
     re.IGNORECASE)
+# A call refused with 429 in a standard run's `agent/gateway.log`, one line a call
+# (`nullius.standard.runner.job.write_trial`): when it started, the model, then
+# "status" and the call's status. Its error follows on the line and is not read: it
+# can name a rate limit or a 429 of its own under another status. An older log's
+# error lines, which start with no time, are no call.
+STANDARD_429_RE = re.compile(rb"(?:\d{4}-\S+|None) (?:(?! status ).)* status 429(?!\S)")
 # How much of a gateway log the scan reads: the count is over the first
 # GATEWAY_SCAN_BYTES only. Scanning is a bounded parse-time cost; for a log
 # that outgrows the bound, the count is a floor.
@@ -121,7 +128,7 @@ def _retries_of(res: dict) -> int:
 
 # What ended an agent's work on a standard trial (`Trial.ended_by`), by its name; any other end a benchmark's
 # detail names reads as written: a tag up to ENDED_CHARS characters, a longer one in failure analysis.
-ENDED_LABELS = {"agent": "Agent", "done": "Done", "fail": "Fail", "steps": "Step limit", "time": "Time limit",
+ENDED_LABELS = {"agent": "Answerer", "done": "Done", "fail": "Fail", "steps": "Step limit", "time": "Time limit",
                 "calls": "Call limit", "end": "Task end"}
 ENDED_CHARS = 16
 SCORE_BYTES = 1024 * 1024
@@ -244,13 +251,15 @@ def _ended_by(res: dict, trial_dir: str) -> str:
     return "agent" if ended == "turn" else ""
 
 
-def count_rate_limits(path: str) -> int | None:
-    """Rate-limit records in a gateway log, or None when there is no log.
+def count_rate_limits(path: str, standard: bool = False) -> int | None:
+    """Rate-limit records in a gateway log, or None when there is no log. A
+    standard run's (``standard``): its calls refused with 429, once each.
 
     None and 0 are different answers: an agent that wrote no gateway log
     (a control, an imported run, the direct transport) cannot be said to have
     hit no limits, only that nothing recorded it. Bounded by GATEWAY_SCAN_BYTES.
     """
+    counted = STANDARD_429_RE.match if standard else RATE_LIMIT_RE.search
     if not os.path.isfile(path):                 # no log; a pipe in its place would hold the reader for a writer
         return None
     try:
@@ -260,7 +269,7 @@ def count_rate_limits(path: str) -> int | None:
     count, budget = 0, GATEWAY_SCAN_BYTES
     with handle:
         for line in handle:
-            if RATE_LIMIT_RE.search(line):
+            if counted(line):
                 count += 1
             budget -= len(line)
             if budget <= 0:
@@ -283,11 +292,82 @@ LATENCY = (("duration", "Duration", 0), ("ttft", "TTFT", 1), ("ttfb", "TTFB", 2)
            ("tpot", "TPOT", 1), ("stall", "Longest stall", 1))
 
 
+def count(n: int) -> str:
+    """A count as pages and commands print it: from 1\u202f000 with a narrow no-break space between thousands, the SI
+    form no locale misreads, as the scripts that print it."""
+    return f"{n:,}".replace(",", "\u202f")
+
+
+def size(n: int) -> str:
+    """A size in bytes as pages and commands print it: "640 B", "213.4 kB", "1.3 MB", "6.5 GB", in powers of 1,000, the next
+    unit up from where one decimal would print 1000.0."""
+    for unit, scale in (("GB", 10 ** 9), ("MB", 10 ** 6), ("kB", 10 ** 3)):
+        if n * 20000 >= 19999 * scale:
+            return f"{n / scale:.1f} {unit}"
+    return f"{n} B"
+
+
+def took(seconds: float) -> str:
+    """A duration as pages and commands print it to the second: "49s", "5m 11s", and from an hour to the minute,
+    "1h 02m". A tie rounds up, as JavaScript's ``Math.round``, so the scripts that print it agree."""
+    whole = math.floor(seconds + 0.5)
+    if whole < 3600:
+        return f"{whole}s" if whole < 60 else f"{whole // 60}m {whole % 60:02d}s"
+    minutes = (whole + 30) // 60
+    return f"{minutes // 60}h {minutes % 60:02d}m"
+
+
+def secs(seconds) -> str:
+    """A trial's phase or a step's time: seconds to two decimals, the clock's own, and from a minute `took`."""
+    if seconds is None:
+        return NO_VALUE
+    return f"{seconds:.2f}s" if seconds < 59.995 else took(seconds)
+
+
 def lasted(seconds: float) -> str:
-    """A latency as pages and commands print it: by its own magnitude, as a span's duration reads (the `nsdur` filter)."""
+    """A latency as pages and commands print it: by its own magnitude, as a span's duration reads (the `nsdur` filter),
+    and from a minute `took`."""
     ns = round(seconds * 1e9)
     return (f"{ns}ns" if ns < 1e3 else f"{ns / 1e3:.0f}µs" if ns < 999_500 else f"{ns / 1e6:.2f}ms" if ns < 999_995_000
-            else f"{ns / 1e9:.2f}s" if ns < 59.995e9 else f"{ns / 60e9:.2f}m")
+            else f"{ns / 1e9:.2f}s" if ns < 59.995e9 else took(ns / 1e9))
+
+
+def instant(value) -> datetime | None:
+    """A stamp as an aware datetime: a datetime or ISO 8601 text, UTC when it names no zone (stored times are UTC);
+    None for a date alone or what is no time."""
+    if isinstance(value, datetime):
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+    return _iso(value) if isinstance(value, str) and len(value) > 10 else None
+
+
+# The zone names Python's ``%Z`` and the browsers' ``Intl`` (en-US, then en-GB) both print, each for the one offset
+# it names, in minutes east of UTC; any other zone prints its offset: "+03", "+05:30". ``ZONES`` in ``static/when.js``
+# is the same list.
+ZONES = {"UTC": 0, "GMT": 0, "WET": 0, "WEST": 60, "CET": 60, "CEST": 120, "EET": 120, "EEST": 180,
+         "EST": -300, "EDT": -240, "CST": -360, "CDT": -300, "PST": -480, "PDT": -420, "AKST": -540, "AKDT": -480}
+
+
+def when(value) -> str:
+    """A date and time as pages and commands print it, to the minute, in this machine's zone: "2026-12-10 17:58 CET",
+    "2026-12-10 19:58 +03"; a stamp that is a date alone stays one. The scripts' twin is ``nulliusWhen`` in
+    ``static/when.js``, in the browser's zone."""
+    at = instant(value)
+    if at is None:
+        return str(value or "")[:16].replace("T", " ")
+    at = at.astimezone()
+    minutes = round(at.utcoffset().total_seconds() / 60)
+    name = at.tzname()
+    if ZONES.get(name) != minutes:
+        h, m = divmod(abs(minutes), 60)
+        name = ("-" if minutes < 0 else "+") + f"{h:02d}" + (f":{m:02d}" if m else "")
+    return at.strftime("%Y-%m-%d %H:%M ") + name
+
+
+def day(value) -> str:
+    """A date alone as pages and commands print it: "2026-12-10", the date the stamp was written with."""
+    if isinstance(value, datetime):
+        return value.strftime("%Y-%m-%d")
+    return str(value or "")[:10]
 
 
 def _latency(said) -> dict:
@@ -306,7 +386,7 @@ def _latency(said) -> dict:
 
 # Who calls a model for a standard trial, as pages and commands name each, in their order, and how deep it sits:
 # the side models' calls are among their agent's.
-ROLES = (("agent", "Agent", 0), ("side", "Side models", 1), ("judge", "Judge", 0), ("simulator", "User simulator", 0))
+ROLES = (("agent", "Answering", 0), ("side", "Side models", 1), ("judge", "Judge", 0), ("simulator", "User simulator", 0))
 
 
 def _roles(said) -> dict:
@@ -351,7 +431,7 @@ def by_role(trials) -> list:
 # the phase each served: the task's and the agent's own preparation, the agent's public web and its task's
 # internet, the check.
 EGRESS_LOGS = (("Preparation", os.path.join("setup", "egress.log")), ("Preparation", os.path.join("agent", "prepare-egress.log")),
-               ("Agent", os.path.join(".work", "relay", "egress.log")), ("Agent", os.path.join("agent", "egress.log")),
+               ("Execution", os.path.join(".work", "relay", "egress.log")), ("Execution", os.path.join("agent", "egress.log")),
                ("Check", os.path.join("verifier", "capture", "egress.log")), ("Check", os.path.join("verifier", "in-place", "egress.log")),
                ("Check", os.path.join("verifier", "egress.log")))
 EGRESS_BYTES = 16 * 1024 * 1024         # of one log
@@ -491,7 +571,8 @@ class Trial:
     # .type`, e.g. "docker") — the job-level config does not carry it.
     env_type: str = ""
     has_trace: bool = False
-    # Rate-limit records the agent's own log carries (`count_rate_limits`).
+    # Rate-limit records the agent's own log carries (`count_rate_limits`);
+    # on a standard run, its calls refused with 429.
     # None when the trial has no `agent/gateway.log`: not measured, not zero.
     n_rate_limited_retries: int | None = None
     # How many times the runner retried this attempt after an infrastructure or
@@ -774,7 +855,12 @@ class Job:
 
     @property
     def agent_label(self) -> str:
-        """Readable half of the agent id — the class, not the module path."""
+        """Recorded setup name, otherwise the readable half of the agent id."""
+        setup = self.identity.get("setup", {})
+        if setup.get("label") and self.agent_name == setup.get("agent"):
+            return setup["label"]
+        if setup and self.agent_name == setup.get("name"):
+            return setup.get("label") or "Benchmark pipeline"
         return self.agent_name.split(":")[-1] if self.agent_name else ""
 
     @property
@@ -1329,7 +1415,7 @@ def parse_trial(job_id: str, trial_dir: str) -> Trial | None:
         dur_verifier=_dur(res.get("verifier")),
         has_trajectory=os.path.isfile(traj_path),
         has_trace=os.path.isfile(trace_path),
-        n_rate_limited_retries=count_rate_limits(os.path.join(trial_dir, "agent", "gateway.log")),
+        n_rate_limited_retries=count_rate_limits(os.path.join(trial_dir, "agent", "gateway.log"), isinstance(res.get("standard"), dict)),
         n_retries=_retries_of(res),
         rerun=_rerun_mark(res),
         retried_cost_usd=_retried_cost(trial_dir, _retries_of(res)),
@@ -1582,6 +1668,8 @@ def identity_of(cfg: dict, res: dict, agent_version: str = "") -> dict:
            "agent": word(std.get("plugged")), "agent_version": word(agent_version),
            "agent_options": _options(std.get("options")), "backend": word(std.get("backend")), "model": word(first.get("model_name"))}
     setup = std.get("setup") if isinstance(std.get("setup"), dict) else {}
+    if setup.get("name") in ("original", "model"):
+        out["setup"] = {k: word(setup.get(k)) for k in ("name", "answerer", "label", "agent") if word(setup.get(k))}
     out["configuration"] = word(setup.get("asked")) if setup.get("name") == "original" else ""
     out["reasoning"] = _options(std.get("reasoning"))
     # a control asks no model unless it has a judge or a simulated user; the provider it records is then a default

@@ -19,6 +19,7 @@ import unittest
 from unittest import mock
 
 from nullius import constraints, ondisk, prerequisites, settings
+from nullius.runs import parse
 from nullius.standard.backends import container
 from nullius.standard.contract import definitions
 from nullius.standard.pages import recipe
@@ -299,9 +300,9 @@ class Probe(unittest.TestCase):
             at = constraints.load(env)["bench"]["at"]
             self.assertTrue(at.endswith("Z"), at)
             self.assertLessEqual(abs(calendar.timegm(time.strptime(at, "%Y-%m-%dT%H:%M:%SZ")) - before), 2)
-            shown = constraints.tested_at(at)                                   # Settings: local time, as before
-            self.assertEqual(shown, time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(calendar.timegm(time.strptime(at, "%Y-%m-%dT%H:%M:%SZ")))))
-            self.assertNotEqual(shown, at[:-1].replace("T", " "))                # Paris is not UTC
+            shown = parse.when(constraints.tested_at(at))                       # Settings: local time naming its zone
+            self.assertEqual(shown, time.strftime("%Y-%m-%d %H:%M %Z", time.localtime(calendar.timegm(time.strptime(at, "%Y-%m-%dT%H:%M:%SZ")))))
+            self.assertRegex(shown, r" CES?T$")                                  # Paris is not UTC
         with open(constraints.store_path(env), encoding="utf-8") as f:
             doc = json.load(f)
         self.assertEqual((doc["version"], list(doc["machines"])), (constraints.VERSION, ["bench"]))
@@ -313,8 +314,11 @@ class Probe(unittest.TestCase):
         with open(constraints.store_path(env), "w", encoding="utf-8") as f:
             json.dump({"bench": {"capacity": {"cpus": 4}, "at": "2026-11-23T18:57:09"}}, f)
         self.assertEqual(constraints.load(env), {"bench": {"capacity": {"cpus": 4}, "at": "2026-11-23T18:57:09"}})
-        self.assertEqual(constraints.tested_at("2026-11-23T18:57:09"), "2026-11-23 18:57:09")
-        self.assertEqual((constraints.tested_at(None), constraints.tested_at("garbledZ")), ("", "garbledZ"))
+        with mock.patch.dict(os.environ, {"TZ": "Europe/Paris"}):
+            time.tzset(); self.addCleanup(time.tzset)
+            self.assertEqual(parse.when(constraints.tested_at("2026-11-23T18:57:09")), "2026-11-23 18:57 CET")    # local then
+            self.assertEqual(parse.when(constraints.tested_at("2026-11-23T18:57:09Z")), "2026-11-23 19:57 CET")   # UTC since
+        self.assertEqual((constraints.tested_at(None), constraints.tested_at("garbledZ")), (None, "garbledZ"))
         constraints.save("lab", {"capacity": {"cpus": 1}}, env)                    # written again: versioned, the old machine kept
         with open(constraints.store_path(env), encoding="utf-8") as f:
             doc = json.load(f)

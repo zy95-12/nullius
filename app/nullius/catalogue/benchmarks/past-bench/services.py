@@ -19,6 +19,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -65,6 +66,25 @@ def call(url: str, method: str = "POST", body: Any = None, timeout: float = 10.0
     return {"status": status, "body": parsed}
 
 
+class _StderrTail(threading.Thread):
+    """Keep the service free to write even when a request logs more than a pipe can hold."""
+
+    def __init__(self, stream):
+        super().__init__(daemon=True)
+        self.stream = stream
+        self.tail = b""
+
+    def run(self) -> None:
+        with self.stream as stream:
+            while chunk := stream.read1(16384):
+                self.tail = (self.tail + chunk)[-3200:]  # up to four UTF-8 bytes per character
+
+    def finish(self) -> str:
+        # A descendant might still hold the write end after the service exits.
+        self.join(timeout=1)
+        return self.tail.decode("utf-8", "replace")[-800:].strip()
+
+
 class Service:
     """One upstream mock service, one process, one port, this episode."""
 
@@ -75,7 +95,7 @@ class Service:
         self.name = str(spec.get("name") or "service")
         self.port = _free_port()
         self.process: Optional[subprocess.Popen] = None
-        self.log = None
+        self._stderr: Optional[_StderrTail] = None
 
     @property
     def module(self) -> str:
@@ -98,18 +118,19 @@ class Service:
         return out
 
     def start(self) -> None:
-        log_path = self.repo.parent / "logs"
         self.process = subprocess.Popen(
             [self.python, str(SERVE), str(self.repo), self.module, str(self.port)],
             cwd=str(self.repo), env=self.env(),
-            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+        self._stderr = _StderrTail(self.process.stderr)
+        self._stderr.start()
         ready = self.spec.get("health_check")
         timeout = max(float(self.spec.get("ready_timeout") or READY_SECONDS), 30.0)
         deadline = time.time() + timeout
         while time.time() < deadline:
             if self.process.poll() is not None:
-                tail = (self.process.stderr.read() or "")[-800:] if self.process.stderr else ""
-                raise RuntimeError(f"{self.name}: the service exited at startup: {tail.strip()}")
+                tail = self._stderr.finish()
+                raise RuntimeError(f"{self.name}: the service exited at startup: {tail}")
             if not ready:
                 time.sleep(0.5)
                 return
@@ -149,9 +170,13 @@ class Service:
         except Exception:
             try:
                 self.process.kill()
+                self.process.wait(timeout=5)
             except Exception:
                 pass
         finally:
+            if self._stderr is not None:
+                self._stderr.finish()
+                self._stderr = None
             self.process = None
 
 

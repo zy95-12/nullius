@@ -28,14 +28,14 @@ overrides bundled entries by whole folder.
 
 | Recipe | Runs |
 | --- | --- |
-| Nullius | [The standard](standard.md): agents or Modules that proved the benchmark's ports, several per run, or its own scripts as Original |
+| Nullius | [The standard](standard.md): agents or Modules that proved the benchmark's ports, several per run, or its default model-only, agent or pipeline procedure |
 | Harbor | Harbor's task environments through the Harbor it pins ([Which Harbor](builder.md#which-harbor)) |
 
 ## Path 3: the same on an SSH host
 
 ![Path 3: the same on an SSH host](diagrams/path-run-host.svg)
 
-`nop`, `oracle`, then the agents; a failed part pauses the run: Continue or Stop. Stop, restart, credentials and what cannot run from the page: [Run](builder.md#run).
+`nop`, `oracle`, then the selected setups; a failed part pauses the run: Continue or Stop. Stop, restart, credentials and what cannot run from the page: [Run](builder.md#run).
 
 For the standard, the host receives a deterministic snapshot of the running
 backend and effective catalogue. Source edits and
@@ -48,7 +48,7 @@ are excluded.
 
 | File | Read for |
 | --- | --- |
-| `config.json` | Agent, model, dataset, job name |
+| `config.json` | Setup, model, dataset, job name |
 | Job `result.json` | Totals, start and end |
 | `events.jsonl` | The live board |
 | Trial `result.json` | Outcome, reward, exception, phase timings |

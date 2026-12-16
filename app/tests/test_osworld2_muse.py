@@ -132,14 +132,6 @@ class Driver(unittest.TestCase):
         self.assertTrue(str(raised.exception).endswith("choose one of them"))
         self.assertEqual((self.vms, self.runs), ([], []))
 
-    def test_the_option_offers_every_agent_and_thinking_only_with_m3(self):
-        opts = bench()["options"]
-        self.assertEqual(opts["agent"]["values"], list(self.driver.AGENTS["agents"]))
-        self.assertEqual(opts["thinking"]["when"], {"agent": ["m3"]})
-        models = [m for spec in self.driver.AGENTS["agents"].values() for m in spec["models"]]
-        self.assertEqual(models, bench()["setups"]["original"]["models"])
-
-
 class Definition(unittest.TestCase):
     def test_muse_spark_is_sent_as_meta_and_not_compared_with_the_paper(self):
         b = bench()

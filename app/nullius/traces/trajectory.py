@@ -148,6 +148,11 @@ class Step:
     # timestamp is missing, or when the whole trajectory's clock is degenerate.
     dur: float | None = None
 
+    @property
+    def source_label(self) -> str:
+        """The response role, without implying an agent loop."""
+        return "assistant" if self.source == "agent" else self.source
+
 
 # Observations are serialised as `success=<bool> data={...} error=<repr>`, so
 # status is explicit — no need to guess from the text. Fall back to scanning
@@ -382,6 +387,7 @@ class Trajectory:
     # {category: Counter(name)} over the same calls as category_freq: what each
     # category folded, in the agent's own words.
     name_freq: dict = field(default_factory=dict)
+    setup: dict = field(default_factory=dict)  # recorded answerer, never inferred from today's catalogue
 
     @property
     def n_failed_calls(self) -> int:
@@ -701,4 +707,6 @@ def _parse(data) -> Trajectory:
         cache=cache,
         total_reasoning_tokens=reasoning_total,
         name_freq=name_freq,
+        setup={k: redact(v) for k, v in data.get("setup", {}).items() if k in ("name", "answerer", "label") and isinstance(v, str)}
+              if isinstance(data.get("setup"), dict) else {},
     )

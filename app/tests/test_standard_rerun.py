@@ -1307,6 +1307,14 @@ class NoVersion(unittest.TestCase):
         self.assertEqual(str(e.exception), "the job records no version of osworld1, and its definition does not say which of "
                                            "its versions (desktop-env-v1.0.3, 044bc33) the job ran: start a new run to compare")
 
+    def test_a_version_renamed_since_is_the_one_the_job_ran(self):
+        renamed = {"key": "a", "upstream": {"version": "0.2"}, "was": ["0.1"]}
+        std = {"benchmark": "b", "plugged": "a@0.1", "kind": "agent"}
+        with mock.patch.object(rerun.definitions, "get", lambda kind, ref, root=None: renamed if kind == "agent" else {"key": "b"}):
+            self.assertIs(rerun.resolve({"standard": std}, [{"agent_info": {"version": v}} for v in ("0.1", "0.2")])[1], renamed)
+            with self.assertRaises(run.Refused):
+                rerun.resolve({"standard": std}, [{"agent_info": {"version": "0.0"}}])
+
 
 class RebuiltWheel(unittest.TestCase):
     """A job names the wheel of its agent's folder it installed: built again, the agent is another job's."""

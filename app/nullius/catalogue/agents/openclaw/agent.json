@@ -33,6 +33,27 @@
       "python3",
       "{here}/run.py",
       "{install}"
+    ],
+    "command": [
+      "python3",
+      "{here}/run.py",
+      "{install}",
+      "--cli",
+      "--mcp",
+      "{mcp}",
+      "--",
+      "{prompt}"
+    ],
+    "resume": [
+      "python3",
+      "{here}/run.py",
+      "{install}",
+      "--cli",
+      "--mcp",
+      "{mcp}",
+      "--resume",
+      "--",
+      "{prompt}"
     ]
   },
   "model": {
@@ -75,14 +96,5 @@
       ],
       "default": "default"
     }
-  },
-  "fidelity": {
-    "command": [
-      "python3",
-      "{here}/run.py",
-      "{install}",
-      "--cli",
-      "{prompt}"
-    ]
   }
 }

@@ -163,9 +163,9 @@ See `docs/standard.md`, "Native capabilities and composition".
    `model` block (`apis`, `env` with `{base_url}`, `{key}`, `{model}` under
    the names it reads) when it calls a model, so those calls reach the relay.
    `options` as an agent's, the agents' settings (`reasoning_effort`) among
-   them when it calls a model. Omit `offers` and `proven`: `cli conform` writes
-   the generated evidence in `proofs.json`, beside the definition. Never copy
-   another entry's proof file.
+   them when it calls a model. Omit `offers` and `proven`: its port follows from
+   its `kind`; `cli conform` writes its kit's score in `proofs.json`, beside the
+   definition. Never copy another entry's proof file.
 5. `cli check` - no problems.
 
 ## 3. Prove
@@ -212,7 +212,7 @@ a bare key names - ask first.
 ```
 Module <key>: <offered | not yet>   port: <port>   from: <package@ver | repository@commit>
 destination: <personal catalogue folder | bundled contribution folder>
-proven: <port passed n/n>      relay: <n calls | no model | empty: why>
+kit: <port passed n/n | failed n/n>      relay: <n calls | no model | empty: why>
 trial: <job name>  <n> units  <result>  <tokens, cost>
 ours: <capability.py: the add/recall glue>, <any other file: what, why the library could not>
 ```

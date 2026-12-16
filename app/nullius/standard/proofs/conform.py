@@ -1,26 +1,25 @@
 """Conformance: run a port's kit against an agent or a Module, and write down
-what passed.
+its score.
 
-A port is offered only once its kit has passed (``definitions.problems``
-refuses an ``offers`` entry without its ``proven`` record), so this is the one
-way into ``offers``. A kit passes when every one of its **basic** checks
-passes. Its **skills** (``definitions.skills_of``: the harder uses of the same
-contract a kit may name) are recorded one by one, shown or not, and never take
-the port away - a benchmark that relies on one says so in its
-``needs_skills``. A kit that names no skill is every check basic: it passes
-when every check has reward 1.
+A kit's result is a score shown with the agent, never a gate: what it can run
+follows from how Nullius talks to it (``definitions.offers_of``). A kit passes
+when every one of its **basic** checks passes. Its **skills**
+(``definitions.skills_of``: the harder uses of the same contract a kit may
+name) are recorded one by one, shown or not - a benchmark that relies on one
+says so in its ``needs_skills``. A kit that names no skill is every check
+basic: it passes when every check has reward 1.
 
 ``repeat``: each check run that many times, for confidence; a check, basic or
 a skill, passes when it passes in a majority of its runs, and the record
 counts them (``2/3``). One run each by default.
 
-The record keeps the date, the score, the model it passed on, the version of
-the agent, the version of the kit (``kit_version``: a kit grows stronger under
-the same port, and a proof says which one it passed), the skills it showed or
-missed, and the job that shows it.
+The record keeps the score, the model it passed on, the version of the agent,
+the version of the kit (``kit_version``) and the skills it showed or missed;
+never the date or the job, which only the machine that ran it could read.
 
-A port whose kit fails is taken out of ``offers`` when ``proofs.json`` is
-updated. The authored definition is unchanged.
+A kit that passes leaves its record as the port's ``proven`` entry; one that
+fails, under ``proven.failed``, until it passes. The authored definition is
+unchanged.
 """
 from __future__ import annotations
 
@@ -40,15 +39,9 @@ def job_name(stamp: str, kit: str, key: str) -> str:
 
 
 def candidates(other: dict) -> List[str]:
-    """The ports of the other side's family that have a kit; a command agent
-    can only ever offer the ports its form allows."""
-    fam = other["_kind"]
-    out = [p for p, s in ports.PORTS.items() if ports.family(p) == fam and s["kit"]]
-    if fam == "module":
-        out = [p for p in out if p.split(".", 1)[1].split("/")[0] == other.get("kind")]
-    if fam == "agent" and "command" in (other.get("start") or {}):
-        out = [p for p in out if p in ("agent.task/v1", "agent.workspace/v1", "agent.search/v1")]
-    return out
+    """The ports it can be given (``definitions.offers_of``: an agent through its CLI, those its command takes)
+    that have a kit."""
+    return [p for p in definitions.offers_of(other) if ports.PORTS[p]["kit"]]
 
 
 def majority(passes: int, runs: int) -> bool:
@@ -113,7 +106,9 @@ def check(other: dict, *, model: str, provider: str, which: Optional[List[str]] 
     ``stamp`` being now unless given: a page that starts the check names the
     jobs before they exist. ``backend``: where the kits run (``run.Run``).
     ``options``: the agent's options for the kits'
-    runs; a record proven with any of them off its default says which.
+    runs; a record proven with any of them off its default says which. Its
+    ``way`` picks ACP or the agent's CLI (``definitions.by_way``), whose
+    proofs are its own.
     ``repeat``: how many times each check runs (:func:`outcome`).
 
     A kit refused for a reason of its own (``run.BenchmarkRefused``: what its
@@ -126,6 +121,7 @@ def check(other: dict, *, model: str, provider: str, which: Optional[List[str]] 
     import os
     env = env if env is not None else os.environ
     repeat = max(1, int(repeat or 1))
+    other = definitions.by_way(other, (options or {}).get("way"))
     kits = [(p, definitions.kit(p)) for p in which or candidates(other)]
     if fixture_image:
         from ..backends import container
@@ -165,7 +161,7 @@ def check(other: dict, *, model: str, provider: str, which: Optional[List[str]] 
                 proof_other = dict(other, only_for=[*other["only_for"], kit["key"]])
             job_dir = run.run(kit, proof_other, model=model, provider=provider, jobs_root=jobs_root, concurrency=2,
                               name=job_name(stamp or time.strftime(STAMP), kit["key"], definitions.job_word(other)),
-                              say=lambda s: say("  " + s), env=env, proving=True, unsandboxed=unsandboxed,
+                              say=lambda s: say("  " + s), env=env, unsandboxed=unsandboxed,
                               backend=backend, options=options, repeat=repeat,
                               max_usd_per_unit=max_usd_per_unit, max_calls=max_calls,
                               # a unit the provider's rate limit refused runs once more, after its pause: a proof says
@@ -179,12 +175,13 @@ def check(other: dict, *, model: str, provider: str, which: Optional[List[str]] 
             continue
         o = outcome(kit, _runs(parse.parse_job(job_dir)), repeat)
         got[p] = {"passed": o["passed"], "ok": o["ok"], "model": model, "provider": provider,
-                  "version": str((other.get("upstream") or {}).get("version") or ""),
+                  "version": str((other.get("upstream") or {}).get("version") or ""), **definitions.through(other),
                   "kit_version": definitions.kit_version(kit), "backend": backend, "job": os.path.basename(job_dir),
                   **{k: o[k] for k in ("repeat", "checks", "skills") if k in o}}
         if fixture_image:
             got[p]["fixture"] = {"image": fixture_image, "user": "0", "kit": kit["key"]}
-        changed = {k: v for k, v in (options or {}).items() if v != ((other.get("options") or {}).get(k) or {}).get("default")}
+        changed = {k: v for k, v in (options or {}).items()     # the way is where the record is kept
+                   if k != "way" and v != ((other.get("options") or {}).get(k) or {}).get("default")}
         if changed:
             got[p]["options"] = changed
         for line in said(p, got[p]):
@@ -193,14 +190,14 @@ def check(other: dict, *, model: str, provider: str, which: Optional[List[str]] 
         raise run.Refused("every kit was refused here: " + ", ".join(refused))
     if write:
         def change(cur):                 # current evidence: another proof since the start stays
-            offers = [p for p in cur.get("offers") or [] if not (p in got and not got[p]["ok"])]
-            offers += [p for p, r in got.items() if r["ok"] and p not in offers]
-            # a port's record goes with its offer; another proof (fidelity), or the record of a port whose kit
-            # was refused here, is not this run's to take back
-            proven = {p: r for p, r in (cur.get("proven") or {}).items()
-                      if p in offers or p in refused or not ports.known(p)}
-            proven.update({p: {k: v for k, v in r.items() if k not in ("ok", "job")} for p, r in got.items() if r["ok"]})
-            cur["offers"] = [p for p in ports.PORTS if p in offers]
-            cur["proven"] = proven
+            # each kit run here leaves its score, the port's record when it passed, under ``failed`` when not; another
+            # proof (fidelity, the CLI's) and the score of a kit refused or not run here are not this run's to change
+            proven = dict(cur.get("proven") or {})
+            failed = dict(proven.pop("failed", None) or {})
+            for p, r in got.items():
+                rec = {k: v for k, v in r.items() if k not in ("ok", "job")}
+                (proven if r["ok"] else failed)[p] = rec
+                (failed if r["ok"] else proven).pop(p, None)
+            cur["proven"] = dict(proven, **({"failed": failed} if failed else {}))
         definitions.save(other, change)
     return {**got, **{p: {"ok": False, "refused": why} for p, why in refused.items()}}

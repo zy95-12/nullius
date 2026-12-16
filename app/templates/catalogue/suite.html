@@ -2,7 +2,7 @@
 {% from '_page.html' import page_head %}
 {% from '_cards.html' import cards %}
 {% block title %}{{ s.label }} · Nullius{% endblock %}
-{% block crumb %}/ <a href="{{ url_for('benchmarks_page') }}">benchmarks</a> / {{ s.key }}{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('benchmarks_page') }}">Benchmarks</a> / {{ s.label }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">
 <script src="{{ url_for('static', filename='tables.js') }}"></script>{% endblock %}
 {% block body %}

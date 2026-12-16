@@ -86,7 +86,8 @@ def page(traj, *, query="", kind="all", page=1, position=None, step=None,
     if traj is None or traj.error:
         result["notice"] = ("Trajectory unreadable: " + _text(traj.error)) if traj else "No trajectory recorded for this trial."
         return result
-    result["total"] = len(traj.steps)
+    own = lambda i: traj.steps[i].source not in ("user", "system")      # what `traj.n_steps` counts: the user's prompt is listed, not counted
+    result["total"] = traj.n_steps
     needle = query.casefold()
     matching = []
     for i, item in enumerate(traj.steps):
@@ -104,7 +105,7 @@ def page(traj, *, query="", kind="all", page=1, position=None, step=None,
             if not any(needle in text.casefold() for text in texts):
                 continue
         matching.append(i)
-    result["matches"] = len(matching)
+    result["matches"] = sum(map(own, matching))
     result["pages"] = max(1, math.ceil(len(matching) / PAGE_SIZE))
     page_number = min(max(1, _integer(page, 1)), result["pages"])
     selected_position = None
@@ -124,14 +125,14 @@ def page(traj, *, query="", kind="all", page=1, position=None, step=None,
         item = traj.steps[i]
         title = item.message if item.message and item.message != "(tool use)" else ", ".join(c.get("name", "Tool") for c in item.tool_calls)
         result["rows"].append({"position": i, "step_id": item.step_id,
-            "source": _preview(item.source, 32), "preview": _preview(title) or "No message recorded",
+            "source": _preview(item.source, 32), "source_label": _preview(item.source_label, 32), "preview": _preview(title) or "No message recorded",
             "tools": len(item.tool_calls), "errors": sum(bool(c.get("failure")) for c in item.tool_calls)})
     if selected_position is not None:
         item = traj.steps[selected_position]
         match_index = matching.index(selected_position)
         sections = _sections(item)
         result["selected"] = {"position": selected_position, "step_id": item.step_id,
-            "source": _text(item.source), "timestamp": _text(item.timestamp), "duration": item.dur,
+            "source": _text(item.source), "source_label": _text(item.source_label), "timestamp": _text(item.timestamp), "duration": item.dur,
             "match_number": match_index + 1,
             "previous": matching[match_index - 1] if match_index else None,
             "next": matching[match_index + 1] if match_index + 1 < len(matching) else None,

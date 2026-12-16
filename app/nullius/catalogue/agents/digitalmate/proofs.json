@@ -4,10 +4,6 @@
   "key": "digitalmate",
   "versions": {
     "0.1.13": {
-      "offers": [
-        "agent.task/v1",
-        "agent.search/v1"
-      ],
       "proven": {
         "agent.task/v1": {
           "passed": "3/3",
@@ -28,13 +24,6 @@
       }
     },
     "0.1.13-fixes": {
-      "offers": [
-        "agent.task/v1",
-        "agent.workspace/v1",
-        "agent.tools/v1",
-        "agent.conversation/v1",
-        "agent.search/v1"
-      ],
       "proven": {
         "agent.task/v1": {
           "passed": "3/3",
@@ -57,7 +46,7 @@
           "model": "meta/muse-spark-1.3-contributor",
           "provider": "openrouter",
           "version": "0.1.13-fixes",
-          "kit_version": 2,
+          "kit_version": 1,
           "backend": "container",
           "skills": {
             "decoys": {
@@ -88,12 +77,73 @@
           "provider": "openrouter",
           "version": "0.1.13-fixes",
           "kit_version": 1,
-          "backend": "container"
+          "backend": "container",
+          "repeat": 3,
+          "checks": {
+            "disambiguate": "3/3",
+            "find-source": "3/3",
+            "follow-reference": "3/3"
+          }
+        },
+        "cli": {
+          "agent.task/v1": {
+            "passed": "3/3",
+            "model": "meta/muse-spark-1.3-contributor",
+            "provider": "openrouter",
+            "version": "0.1.13-fixes",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.workspace/v1": {
+            "passed": "2/2",
+            "model": "meta/muse-spark-1.3-contributor",
+            "provider": "openrouter",
+            "version": "0.1.13-fixes",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.tools/v1": {
+            "passed": "2/2",
+            "model": "meta/muse-spark-1.3-contributor",
+            "provider": "openrouter",
+            "version": "0.1.13-fixes",
+            "kit_version": 1,
+            "backend": "container",
+            "skills": {
+              "decoys": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "chain": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "retry": {
+                "passed": "1/1",
+                "ok": true
+              }
+            }
+          },
+          "agent.conversation/v1": {
+            "passed": "2/2",
+            "model": "meta/muse-spark-1.3-contributor",
+            "provider": "openrouter",
+            "version": "0.1.13-fixes",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.search/v1": {
+            "passed": "3/3",
+            "model": "meta/muse-spark-1.3-contributor",
+            "provider": "openrouter",
+            "version": "0.1.13-fixes",
+            "kit_version": 1,
+            "backend": "container"
+          }
         }
       }
     },
     "main-evaluation-v1": {
-      "offers": [],
       "proven": {}
     }
   }

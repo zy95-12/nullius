@@ -10,7 +10,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
-from nullius import workspace
+from nullius import NO_VALUE, workspace
 from nullius.judge import store
 from tests.test_reconcile import record
 from nullius.runs import failure_analysis as fa, parse
@@ -135,7 +135,7 @@ class FilteredScore(unittest.TestCase):
         self.assertNotIn('<input type="hidden" name="flawed"', html)
 
     def test_with_every_task_left_out_there_is_no_rate(self):
-        self.assertEqual(self.filtered_rate(self.page("/job/run-c?flawed=1")), "\u2014")
+        self.assertEqual(self.filtered_rate(self.page("/job/run-c?flawed=1")), NO_VALUE)
 
     def test_the_trial_table_tags_flagged_tasks_and_labelled_trials(self):
         html = self.page("/job/run-a")

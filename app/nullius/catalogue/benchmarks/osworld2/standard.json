@@ -98,6 +98,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "OSWorld-V2's own agent, M3 or Muse Spark, as published, on a Docker VM.",
       "models": [
         "MiniMax-M3",

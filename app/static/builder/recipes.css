@@ -1,7 +1,7 @@
 /* The Recipes page: one row per saved recipe; Info and Delete in one dialog (the Launches page's, runs/launches.css). */
 .rcp-name { overflow-wrap: anywhere; }   /* a name wraps, never cut */
 .rcp-warn { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 12.5px; color: var(--patch_failed_tests); cursor: help; }
-.rcp-val { display: block; width: max-content; max-width: 10rem; white-space: normal; overflow-wrap: anywhere; }
+.rcp-val { display: block; width: max-content; max-width: 8rem; white-space: normal; overflow-wrap: anywhere; }
 #recipes td[data-col="name"] { white-space: normal; }
 dialog.std-how.launch-delete.wide { width: min(56rem, calc(100vw - 32px)); }
 .launch-delete .rcp-problems { list-style: none; padding: 0; margin: 12px 0 0; }

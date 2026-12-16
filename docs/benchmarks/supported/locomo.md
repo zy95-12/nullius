@@ -12,7 +12,7 @@ Very long-term conversational memory over conversations of 19 to 32 sessions.
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>10</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2402.17753">Evaluating very long-term conversational memory of llm agents</a>, arXiv · 2024</td></tr>
-<tr><th>Needs, ports proven</th><td><code>cap.<wbr>memory/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>cap.<wbr>memory/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -32,8 +32,8 @@ Very long-term conversational memory over conversations of 19 to 32 sessions.
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `locomo@3eb6f2c` (default) | Original · Original memory · Any of your choice | `retrieval`, `retriever`, `top_k` |
-| `locomo@full` | Original · Original memory · Any of your choice | `retrieval`, `retriever`, `top_k` |
+| `locomo@3eb6f2c` (default) | Benchmark pipeline · Any of your choice | `retrieval`, `retriever`, `top_k` |
+| `locomo@full` | Benchmark pipeline · Any of your choice | `retrieval`, `retriever`, `top_k` |
 
 - `key@version`: a revision of the definition and driver; a recipe pins one, the builder offers the default.
 

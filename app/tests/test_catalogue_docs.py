@@ -50,7 +50,7 @@ class SupportedPages(unittest.TestCase):
             self.assertIn(f"`{port}`", agents)
         pages = catalogue_docs.render_pages("agents")
         self.assertEqual(set(pages), {f"{entry['key']}.md" for entry in entries if not entry.get("example")})
-        named("codex@0.16.0", pages["codex.md"])
+        named("codex@0.137.0", pages["codex.md"])
         for text in (agents, *pages.values()):
             self.assertNotIn("2026-", text, "no proof dates on a page")
         self.assertNotIn("gpt-5-mini", agents, "no proof models on a page")

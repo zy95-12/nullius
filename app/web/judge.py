@@ -174,7 +174,7 @@ def row_of(q: str, a, hygiene: dict | None = None) -> dict:
     undecided = is_undecided(kind, a, floor)
     warnings = hygiene_raised(hygiene)
     row = {"floor": floor, "undecided": undecided, "id": q, "type": kind, "instructions": Q.QUESTIONS[q]["instructions"], "answer": a,
-           "label": Q.QUESTIONS[q].get("label") or q.replace("_", " "), "blurb": Q.QUESTIONS[q].get("blurb") or "",
+           "label": Q.label_of(q), "blurb": Q.QUESTIONS[q].get("blurb") or "",
            "confidence": confidence_of(kind, a), "decisiveness": decisiveness_of(kind, a),
            "flag": flag, "raised": is_raised(kind, a) if flag else False,
            "state": Q.state_of(q), "warnings": warnings, "tone": tone_of(q, kind, flag, a, undecided, warnings)}
@@ -379,7 +379,8 @@ def job_summary(job) -> dict:
     judged trials only), how many are judged at all, and the same reading
     per trial (`by_trial`) so a chip's count is exactly the rows its filter
     shows. `flag_ids` is every flag in the vocabulary's order - a flag's
-    number on the page is its place here, raised or not - and `lanes` is
+    number on the page is its place here, raised or not - `flag_labels`
+    and `cause_labels` their names, and `lanes` is
     the board's record -> judge lanes (`nullius.judge.lanes`), whose status
     for each trial is also in `by_trial`."""
     d, uid, old = store.home(), job_key(job), old_of(job)
@@ -410,7 +411,8 @@ def job_summary(job) -> dict:
             "flags": sorted(raised.items(), key=lambda kv: (-kv[1], kv[0])), "by_trial": by_trial,
             "truncation": store.truncation_report(d, uid, old=old) if judged else None,
             "unresolved": sum(1 for t in job.trials if t.outcome != "resolved"),
-            "flag_ids": flag_ids, "lanes": board, "llm": _llm_count(d, job)}
+            "flag_ids": flag_ids, "flag_labels": {q: Q.label_of(q) for q in flag_ids},
+            "cause_labels": {c: Q.choice_label(c) for c in causes}, "lanes": board, "llm": _llm_count(d, job)}
 
 
 def _llm_count(d, job) -> dict:
@@ -626,7 +628,7 @@ def judge_control(side, jobs, api_key: str, post=None, calibration=None) -> dict
 
 def triage_summary(report, jobs) -> dict:
     """For the feasibility page: the judged cause of each side, by its control job and trial, the
-    counts, and what judging the rest would cost."""
+    causes' names (`cause_labels`), the counts, and what judging the rest would cost."""
     sides = triage_sides(report)
     rows, judged, todo = {}, 0, []
     for row, s in sides:
@@ -638,7 +640,9 @@ def triage_summary(report, jobs) -> dict:
             judged += 1
         else:
             todo.append((row, s))
+    causes = {c for r in rows.values() for c in [r["answer"]["choice"], *(r["answer"].get("probabilities") or {})]}
     return {"rows": rows, "sides": len(sides), "judged": judged, "unjudged": len(todo), "todo": todo, "keyed": bool(key()),
+            "cause_labels": {c: Q.choice_label(c) for c in causes},
             "question": Q.QUESTIONS["control_failure_cause"]["instructions"] if "control_failure_cause" in Q.QUESTIONS else ""}
 
 

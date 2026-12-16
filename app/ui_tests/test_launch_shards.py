@@ -115,8 +115,8 @@ class LaunchShards(unittest.TestCase):
         self.assertEqual(block.count('aria-expanded="false"'), 4)
         self.assertEqual(len(re.findall(r'<tbody class="la-shards" id="[^"]+" hidden inert>', block)), 4)
         self.assertEqual(block.count('Open <svg class="ic" aria-hidden="true"><use href="#i-chevron-right"/></svg>'), 8)
-        self.assertNotIn("Open", self.fold_row(block, "terminus-2"))
-        self.assertIn('<small class="mono">fold-terminus-2</small>', self.fold_row(block, "terminus-2"))   # its job, less the shard
+        self.assertNotIn("Open", self.fold_row(block, "Terminus 2"))
+        self.assertIn('<small class="mono">fold-terminus-2</small>', self.fold_row(block, "Terminus 2"))   # its job, less the shard
         self.assertIn('title="fold-terminus-2-shard-2of2">shard 2 · host-2</a>', block)
         self.assertIn('title="fold-terminus-2-shard-1of2">shard 1 · this machine</a>', block)
 
@@ -131,7 +131,7 @@ class LaunchShards(unittest.TestCase):
 
     def test_a_folded_row_shows_the_merged_job_and_says_what_did_not_run(self):
         block = self.block()
-        row = self.fold_row(block, "terminus-2")
+        row = self.fold_row(block, "Terminus 2")
         merged = parse.parse_job(merge.merge([os.path.join(self.root, f"fold-terminus-2-shard-{i}of2") for i in (1, 2)],
                                              os.path.join(self.runs, "merged"))["out"])
         pct = web.app.jinja_env.filters["pct"]
@@ -142,8 +142,8 @@ class LaunchShards(unittest.TestCase):
         self.assertIn('la-state stopped', row)
         self.assertIn('<svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg> 1 of 2 shards stopped', row)
         self.assertIn("planned unit(s) with no trial", row)                  # merge's own notes, as the tooltip
-        self.assertIn(f'<td class="num lh-more">{web.app.jinja_env.filters["runtime"](merged.duration_min)}</td>', row)
-        done = self.fold_row(block, "jiuwenswarm")
+        self.assertIn(f'<td class="num nowrap lh-more">{web.app.jinja_env.filters["runtime"](merged.duration_min)}</td>', row)
+        done = self.fold_row(block, "JiuwenSwarm")
         self.assertIn('la-state finished', done)
         self.assertNotIn("not run", done); self.assertNotIn('#i-triangle-alert', done)
 
@@ -159,7 +159,7 @@ class LaunchShards(unittest.TestCase):
         # never ranked nor offered to Compare: Compare lists the agents' finished shards only
         compare = re.search(r'href="/compare\?([^"]+)"', block).group(1)
         self.assertNotIn("nop", compare); self.assertNotIn("oracle", compare)
-        self.assertLess(block.index('aria-label="Shards of oracle"'), block.index('aria-label="Shards of terminus-2"'))
+        self.assertLess(block.index('aria-label="Shards of oracle"'), block.index('aria-label="Shards of Terminus 2"'))
         # a control stopped on one shard is named with its shard
         shutil.rmtree(self.root); os.makedirs(self.root)
         block = self.block(stopped="nop", written=("nop",))
@@ -184,9 +184,9 @@ class LaunchShards(unittest.TestCase):
         execution.EXECUTIONS.update(executions)
         runs = self.client.get("/compare/runs", query_string={"workspace": "s"}).get_json()["runs"]
         self.assertEqual(sorted((r["agent"], r["shards"], r["check"]) for r in runs),
-                         [("jiuwenswarm", 2, False), ("nop", 2, True), ("oracle", 1, True), ("terminus-2", 2, False)])   # no oracle on shard 2
+                         [("JiuwenSwarm", 2, False), ("Terminus 2", 2, False), ("nop", 2, True), ("oracle", 1, True)])   # no oracle on shard 2
         self.assertEqual(len({r["launch"] for r in runs}), 1)
-        whole = next(r["value"] for r in runs if r["agent"] == "jiuwenswarm")
+        whole = next(r["value"] for r in runs if r["agent"] == "JiuwenSwarm")
         # any shard's id stands for its whole run, on a column or from the Runs page's job= links
         for query in ({"pick": f"s:{NAME}-jiuwenswarm-shard-2of2"}, {"job": [f"{NAME}-jiuwenswarm-shard-2of2", f"{NAME}-jiuwenswarm-shard-1of2"]}):
             response = self.client.get("/compare", query_string=query)

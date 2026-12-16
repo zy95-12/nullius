@@ -147,6 +147,15 @@ def verifier_text(trial_dir: str, limit: int = 8_000) -> str:
     return "\n".join(parts)
 
 
+def setup_text(traj) -> str:
+    """The recorded procedure, when present; never infer one from the transcript's role names."""
+    setup = getattr(traj, "setup", {}) or {}
+    kind = setup.get("answerer")
+    if kind not in ("model", "agent", "pipeline"):
+        return ""
+    return "[setup]\n" + str(setup.get("label") or kind) + " (" + kind + ")\n\n"
+
+
 def build(kind: str, traj, trial=None, trial_dir: Optional[str] = None, other=None, limit: int = LIMIT,
           relevance: str = RELEVANCE, **extra) -> tuple:
     """The state of one kind, redacted, truncated: (text, truncated).
@@ -166,8 +175,8 @@ def build(kind: str, traj, trial=None, trial_dir: Optional[str] = None, other=No
     elif kind == "pair":
         # each transcript truncated on its own, so a long A cannot push B out of the state
         half = max(2_000, (limit - 4_000) // 2)
-        a, ta = truncate(transcript_of(traj, relevance, "[final message A]"), half)
-        b, tb = truncate(transcript_of(other, relevance, "[final message B]"), half)
+        a, ta = truncate(setup_text(traj) + transcript_of(traj, relevance, "[final message A]"), half)
+        b, tb = truncate(setup_text(other) + transcript_of(other, relevance, "[final message B]"), half)
         text = "[instruction]\n" + instruction_of(traj) + "\n\n[transcript A]\n" + a + "\n[final message A]\n" + (traj.last_agent_message or "") \
             + "\n\n[transcript B]\n" + b + "\n[final message B]\n" + (other.last_agent_message or "")
         text, t = truncate(redact(text), limit)
@@ -185,6 +194,8 @@ def build(kind: str, traj, trial=None, trial_dir: Optional[str] = None, other=No
                 did_not_run = trial is not None and trial.reward is None and trial.dur_verifier is None
                 verifier = "did not run: the trial records no reward and no verifier phase" if did_not_run else "nothing recorded"
             text += "\n\n[verifier]\n" + verifier
+    if kind in ("trial", "failure", "final"):
+        text = setup_text(traj) + text
     return truncate(redact(text), limit)
 
 

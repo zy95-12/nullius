@@ -12,7 +12,7 @@ Food delivery, in-store and travel requests from a simulated user, with up to 66
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>400</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2509.26490">VitaBench: Benchmarking LLM Agents with Versatile Interactive Tasks in Real-world Applications</a>, arXiv · 2025</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>tools/<wbr>v1</code>, <code>agent.<wbr>conversation/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>tools/<wbr>v1</code>, <code>agent.<wbr>conversation/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -31,7 +31,7 @@ Food delivery, in-store and travel requests from a simulated user, with up to 66
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `vitabench` | Original · VitaBench LLM agent · Like the paper or Any of your choice | `agent_max_tokens`, `agent_reasoning_effort`, `agent_temperature`, `enable_think`, `evaluation`, `max_errors`, `max_steps`, `upstream_agent`, `user` |
+| `vitabench` | VitaBench LLM agent · Like the paper or Any of your choice | `agent_max_tokens`, `agent_reasoning_effort`, `agent_temperature`, `enable_think`, `evaluation`, `max_errors`, `max_steps`, `upstream_agent`, `user` |
 
 ## Options
 

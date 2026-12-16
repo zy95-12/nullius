@@ -46,7 +46,7 @@ nullius standard traces <dir> [--dry-run]
 | `nullius compare <root> <id> <id>... [--matched] [--exclude KIND]...` | `/compare`'s cohort: whole, or matched on the tasks every job ran, without the trials a KIND flag (`flawed`, `ambiguous`) covers |
 | `nullius workspace list [--home DIR]` | The workspaces, as `/workspaces` lists them |
 
-Runs and Compare show a recorded Original configuration beside its served model, with any reasoning effort override. JSON keeps `model` as the served ID and adds `configuration`, `model_label` and `reasoning_effort`.
+Runs and Compare show a recorded Original configuration beside its served model, with any reasoning effort override. JSON keeps `model` as the served ID and adds `configuration`, `model_label` and `reasoning_effort`. The `setup` display label also remains available as `agent` for existing clients. Stored `agent_*` fields and paths keep their names for compatibility.
 
 <div class="grid cards" markdown>
 
@@ -86,7 +86,7 @@ the document was read; an invalid root exits 3, invalid arguments or an unknown 
 
 | Option | Meaning |
 | --- | --- |
-| `--suite KEY@VERSION` | The board of one [suite](../concepts.md), over the tasks of its list alone. Each row's `Suite` line counts every task of the suite, a member Unsupported for its agent and a task it did not measure as misses, with `Suite adjusted` over the tasks it fits; it ranks the rows. `KEY` is its default version ([Leaderboard](../field-guide.md#leaderboard)) |
+| `--suite KEY@VERSION` | The board of one [suite](../concepts.md), its tasks alone, ranked by `Suite`: unsupported and unmeasured tasks count as misses; `Suite adjusted` keeps the tasks it fits ([Leaderboard](../field-guide.md#leaderboard)). `KEY`: its default version. Default: the suite run last; `none`, the whole board |
 | `--row KEY` | A row to compare, repeatable; every row with an evaluated task on a shown axis by default. Keys are printed |
 | `--every-task` | Each row over its own tasks, never ranked (under `--suite`, the Suite line still ranks the rows); shared tasks by default |
 | `--hide-axis AXIS` | Leave an axis out of the columns and Overall |
@@ -104,10 +104,11 @@ the [Leaderboard](../field-guide.md#leaderboard). JSON carries, per row, its
 key, identity, runs, rank and both views (`shared`, `every`): each axis's count
 of tasks, Resolved and Mean score per benchmark version, Overall per family,
 pass^3 with its count, and coverage; under `about`, each shown axis's
-definition. Rates are fractions; text percentages use one decimal when needed.
+definition. Rates are fractions. Text prints every number as the page does: a row's
+lead with one decimal, other percentages with one when needed, no value as `–`.
 
 Text gives each axis its pass^3 and each family its means per attempt with
 their observed counts; a row outside the view keeps its warnings. The command also reads the counted
 trajectories for Steps and Tool calls; a missing or malformed trace leaves those
-metrics unavailable. When the profile holds a `scoring.json`, the first line says
+metrics at `–`. When the profile holds a `scoring.json`, the first line says
 saved Scoring weights are no longer used; the file is kept.

@@ -18,6 +18,25 @@
     "acp": [
       "{install}/node_modules/.bin/opencode",
       "acp"
+    ],
+    "command": [
+      "node",
+      "{here}/cli.mjs",
+      "{install}/node_modules/.bin/opencode",
+      "{mcp}",
+      "--auto",
+      "--",
+      "{prompt}"
+    ],
+    "resume": [
+      "node",
+      "{here}/cli.mjs",
+      "{install}/node_modules/.bin/opencode",
+      "{mcp}",
+      "--auto",
+      "--continue",
+      "--",
+      "{prompt}"
     ]
   },
   "model": {

@@ -7,6 +7,7 @@ import json
 import re
 import os
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -22,7 +23,7 @@ from nullius.runs import classify, live, parse
 from nullius.standard.backends import container
 from nullius.standard.calls import ledger, relay
 from nullius.standard.contract import definitions
-from nullius.standard.protocols import acp, jsonl
+from nullius.standard.protocols import acp, cli, jsonl
 from nullius.standard.requirements import install
 from nullius.standard.runner import pace as pacing, run
 
@@ -249,7 +250,7 @@ class RunTest(unittest.TestCase):
         Echo.status = 401
         said = []
         job_dir, failed = run.run_and_report(b, o, model="m-1", provider="custom", jobs_root=self.tmp, concurrency=1,
-                                             env=self.env, say=said.append, unsandboxed=True, proving=True)
+                                             env=self.env, say=said.append, unsandboxed=True)
         trials = parse.parse_job(job_dir).trials
         self.assertTrue(failed)
         self.assertEqual(len(trials), 1)                                  # of eight units
@@ -257,7 +258,7 @@ class RunTest(unittest.TestCase):
         self.assertTrue(any(s.startswith("stopped: u0000: the model endpoint rejected") for s in said), said)
         Echo.status = 200
         job_dir, failed = run.run_and_report(b, o, model="m-1", provider="custom", jobs_root=self.tmp, concurrency=1, env=self.env,
-                                             say=lambda s: None, unsandboxed=True, proving=True, name="answered")
+                                             say=lambda s: None, unsandboxed=True, name="answered")
         self.assertFalse(failed)
 
     def test_a_model_whose_context_the_first_call_overflows_stops_the_run(self):
@@ -274,7 +275,7 @@ class RunTest(unittest.TestCase):
         self.addCleanup(setattr, Echo, "status", 200)
         said = []
         job_dir, failed = run.run_and_report(b, o, model="m-1", provider="custom", jobs_root=self.tmp, concurrency=1,
-                                             env=self.env, say=said.append, unsandboxed=True, proving=True)
+                                             env=self.env, say=said.append, unsandboxed=True)
         trials = parse.parse_job(job_dir).trials
         self.assertTrue(failed)
         self.assertEqual([t.exception_type for t in trials], [relay.CONTEXT_ERROR] * run.REFUSED_IN_A_ROW)
@@ -453,7 +454,7 @@ class RunTest(unittest.TestCase):
         said = []
         kw = {"prices": {"m-1": {"input": 0.0, "output": 10.0, "max_output": 10}}, **kw}
         job_dir, failed = run.run_and_report(b, definitions.get("agent", "fake", ROOT), model="m-1", provider="custom", jobs_root=self.tmp,
-                                             concurrency=1, env=self.env, say=said.append, unsandboxed=True, proving=True, **kw)
+                                             concurrency=1, env=self.env, say=said.append, unsandboxed=True, **kw)
         with open(os.path.join(job_dir, "result.json")) as f:
             return job_dir, failed, json.load(f), said
 
@@ -1029,7 +1030,7 @@ class RunTest(unittest.TestCase):
         self.addCleanup(setattr, Echo, "message", "Rate limit reached for requests")
         began = time.monotonic()
         job_dir, failed = run.run_and_report(b, o, model="m-1", provider="custom", jobs_root=self.tmp, concurrency=1,
-                                             env=self.env, say=lambda s: None, unsandboxed=True, retries=2, proving=True)
+                                             env=self.env, say=lambda s: None, unsandboxed=True, retries=2)
         self.assertLess(time.monotonic() - began, 20)
         trials = parse.parse_job(job_dir).trials
         self.assertTrue(failed)
@@ -1053,6 +1054,134 @@ class RunTest(unittest.TestCase):
         self.assertEqual((t.exception_type, t.reward), ("", 1.0))
         self.assertEqual(parse.read_detail(os.path.join(job_dir, t.trial_name))["answer"], "wrote 42 �")
 
+    def test_an_agents_cli_holds_a_conversation_one_run_a_turn(self):
+        """Its first prompt runs start.command, each later one start.resume: a process each, the session
+        what it keeps in its home. The conversation kit passes on what the first turn kept."""
+        here = os.path.join(self.tmp, "cli")
+        os.makedirs(here)
+        with open(os.path.join(here, "agent.py"), "w") as f:
+            f.write("import os, re, sys\n"
+                    "way, prompt = sys.argv[1:]\n"
+                    "kept = os.path.join(os.environ['HOME'], 'session.txt')\n"
+                    "if way == 'new':\n"
+                    "    open(kept, 'w').write(prompt)\n"
+                    "    print('noted')\n"
+                    "else:\n"
+                    "    print(re.search(r'code word: (\\S+)\\.', open(kept).read()).group(1))\n")
+        o = dict(definitions.get("agent", "fake", ROOT), _here=here,
+                 start={"command": ["python3", "{here}/agent.py", "new", "{prompt}"],
+                        "resume": ["python3", "{here}/agent.py", "resume", "{prompt}"]})
+        job_dir = run.run(definitions.kit("agent.conversation/v1"), o, model="m-1", provider="custom", jobs_root=self.tmp,
+                          concurrency=2, env=self.env, say=lambda s: None, unsandboxed=True)
+        trials = parse.parse_job(job_dir).trials
+        self.assertEqual(sorted((t.exception_type, t.reward) for t in trials), [("", 1.0), ("", 1.0)])
+        # with ACP too: an ACP run is recorded as every one before the CLI's; its CLI's conversation on Boat is
+        # refused for its benchmark alone, another benchmark of the launch still runs
+        fake = definitions.load("agent", ROOT)[0][0]
+        both = definitions.resolve(dict(fake, start=dict(o["start"], acp=fake["start"]["acp"])))
+        kw = dict(model="m-1", provider="custom", jobs_root=self.tmp, env=self.env, say=lambda s: None)
+        bench = definitions.get("benchmark", "fakebench", ROOT)
+        self.assertNotIn("way", run.Run(bench, both, name="acp", unsandboxed=True, **kw).options)
+        self.assertEqual(run.Run(bench, both, name="cli", unsandboxed=True, options={"way": "cli"}, **kw).options["way"], "cli")
+        with self.assertRaisesRegex(run.BenchmarkRefused, "Boat VM"):
+            run.Run(definitions.kit("agent.conversation/v1"), both, backend="boat", options={"way": "cli"}, **kw)
+        # only its CLI has passed the kits: a run naming no way still drives it over ACP, the scores choose nothing
+        cli_only = dict(both, proven={"cli": dict(fake["proven"])})
+        self.assertNotIn("way", run.Run(bench, cli_only, name="auto", unsandboxed=True, **kw).options)
+        # its ACP drops a port the benchmark needs (`lacks`): a run naming no way takes its CLI, the job says so; one
+        # naming ACP is refused, pointing to its CLI, never switched
+        lacking = dict(both, lacks={"acp": ["agent.workspace/v1"]})
+        lacking["offers"] = definitions.offers_of(lacking)
+        self.assertEqual(run.Run(bench, lacking, name="auto-cli", unsandboxed=True, **kw).options["way"], "cli")
+        with self.assertRaisesRegex(run.Refused, r"agent\.workspace/v1.*; its CLI can: --option way=cli$"):
+            run.Run(bench, lacking, name="named-acp", unsandboxed=True, options={"way": "acp"}, **kw)
+
+    def test_an_agents_cli_that_fails_keeps_what_it_printed(self):
+        """Hermes prints its error on stdout: a run that fails keeps it in the log, and its end is the trial's error."""
+        log = os.path.join(self.tmp, "agent.log")
+        failed = subprocess.CompletedProcess([], 1, stdout="Starting\nError: home owned by uid 1001\n")
+        c = cli.Client(lambda *a: failed, os.path.join(self.tmp, "mcp.json"), log)
+        c.new_session(self.tmp)
+        with self.assertRaisesRegex(acp.AgentFailed, r"^exit 1 \(Starting \| Error: home owned by uid 1001\)$"):
+            c.prompt("cli-1", "hello")
+        with open(log) as f:
+            self.assertEqual(f.read(), "Starting\nError: home owned by uid 1001\n")
+        with self.assertRaisesRegex(acp.AgentFailed, r"^exit 2$"):
+            cli.Client(lambda *a: subprocess.CompletedProcess([], 2, stdout=""), c.mcp_file, os.path.join(self.tmp, "none.log")).prompt("cli-1", "hi")
+
+    def test_what_an_agents_cli_started_in_a_session_of_its_own_ends_with_its_run(self):
+        """A server it left in a session of its own, which the group kill misses (JiuwenSwarm's gateway), is
+        killed once its run ends, as an ACP agent's is."""
+        here = os.path.join(self.tmp, "cli-stray")
+        os.makedirs(here)
+        with open(os.path.join(here, "agent.py"), "w") as f:
+            f.write("import os, subprocess, sys\n"
+                    "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], start_new_session=True)\n"
+                    "open(os.path.join(os.environ['HOME'], 'stray'), 'w').write(str(p.pid))\n"
+                    "print('42')\n")
+        o = dict(definitions.get("agent", "fake", ROOT), _here=here, start={"command": ["python3", "{here}/agent.py", "{prompt}"]})
+        b = dict(definitions.get("benchmark", "fakebench", ROOT), datasets=[{"id": "responding", "units": 3}])
+        job_dir = run.run(b, o, model="m-1", provider="custom", jobs_root=self.tmp, concurrency=1, env=self.env,
+                          say=lambda s: None, unsandboxed=True, dataset="responding", limit=1)
+        (trial,) = [n for n in os.listdir(job_dir) if "__u" in n]
+        with open(os.path.join(job_dir, trial, ".home", "stray")) as f:
+            pid = int(f.read())
+
+        def alive():
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    return f.read().rsplit(")", 1)[1].split()[0] != "Z"     # a zombie is dead, its parent gone
+            except OSError:
+                return False
+        self.addCleanup(lambda: alive() and os.kill(pid, 9))
+        deadline = time.monotonic() + 5
+        while alive() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertFalse(alive())
+
+    def test_an_agents_cli_ended_in_a_container_is_removed_at_once_and_its_prompt_stays_its_own(self):
+        """docker run killed past its time leaves the container running: it is removed then, not at the unit's
+        end. A "{mcp}" the prompt holds is the prompt's, never the file's path."""
+        seen, removed = [], []
+        me = types.SimpleNamespace(backend="container", inst=self.tmp, cancellation=None,
+                                   place=lambda rl, cmd, env, ws, home, **kw: (cmd, env))
+        a = {"_here": self.tmp, "start": {"command": ["agent", "{prompt}", "--mcp-config", "{mcp}"]}}
+
+        def ended(cmd, timeout, **kw):
+            seen.append(cmd)
+            raise subprocess.TimeoutExpired(cmd, timeout)
+        with mock.patch.object(run, "run_group", ended):
+            c = run.Run.cli_client(me, a, {}, self.tmp, self.tmp, os.path.join(self.tmp, "agent.log"),
+                                   types.SimpleNamespace(remove_agent=lambda: removed.append(1)))
+            c.new_session(self.tmp, [])
+            with self.assertRaises(acp.Timeout):
+                c.prompt("cli-1", "write {mcp} here", timeout=1)
+        self.assertEqual(seen, [["agent", "write {mcp} here", "--mcp-config", os.path.join(self.tmp, ".nullius", "mcp.json")]])
+        self.assertEqual(removed, [1])
+
+    def test_an_agents_cli_reaches_its_sessions_mcp_servers_through_the_mcp_file(self):
+        """{mcp} names a file of the session's MCP servers, in the shape Claude Code's --mcp-config reads: the
+        tools kit's server, started from it, logs the call its check looks for."""
+        here = os.path.join(self.tmp, "cli-mcp")
+        os.makedirs(here)
+        with open(os.path.join(here, "agent.py"), "w") as f:
+            f.write("import json, os, subprocess, sys\n"
+                    "s = json.load(open(sys.argv[1]))['mcpServers']['kit']\n"
+                    "p = subprocess.Popen([s['command'], *s['args']], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,\n"
+                    "                     env=dict(os.environ, **s['env']))\n"
+                    "def ask(i, method, params):\n"
+                    "    p.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': i, 'method': method, 'params': params}) + '\\n')\n"
+                    "    p.stdin.flush()\n"
+                    "    return json.loads(p.stdout.readline())['result']\n"
+                    "ask(1, 'initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'cli', 'version': '1'}})\n"
+                    "print(ask(2, 'tools/call', {'name': 'lookup_code', 'arguments': {}})['content'][0]['text'])\n")
+        o = dict(definitions.get("agent", "fake", ROOT), _here=here,
+                 start={"command": ["python3", "{here}/agent.py", "{mcp}", "{prompt}"]})
+        job_dir = run.run(definitions.kit("agent.tools/v1"), o, model="m-1", provider="custom", jobs_root=self.tmp,
+                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, limit=1)
+        t = parse.parse_job(job_dir).trials[0]
+        self.assertEqual((t.task_name.split("/")[-1], t.exception_type, t.reward), ("one-tool", "", 1.0))
+
     def test_permanent_refusal_interrupts_an_upstream_driver_retry_loop(self):
         here = os.path.join(self.tmp, "upstream-loop")
         os.makedirs(here)
@@ -1075,7 +1204,7 @@ class RunTest(unittest.TestCase):
         Echo.status, Echo.message = 400, "Unknown server-tool shorthand"
         self.addCleanup(setattr, Echo, "message", "Rate limit reached for requests")
         r = run.Run(b, o, model="m-1", provider="custom", jobs_root=self.tmp, concurrency=1,
-                    env=self.env, say=lambda s: None, unsandboxed=True, retries=2, proving=True)
+                    env=self.env, say=lambda s: None, unsandboxed=True, retries=2)
         began = time.monotonic()
         job_dir = r.start()
         self.assertLess(time.monotonic() - began, 20)
@@ -1308,19 +1437,16 @@ class RunTest(unittest.TestCase):
             run.run(b, src, model="m-1", provider="custom", jobs_root=jobs, env=self.env, say=lambda s: None,
                     unsandboxed=True, max_calls=5)
 
-    def test_regression_records_missing_proofs_without_claiming_capabilities(self):
+    def test_missing_proofs_allow_a_run_without_overriding_reference_limits(self):
         bench = definitions.get("benchmark", "fakebench", ROOT)
         agent = dict(definitions.get("agent", "fake", ROOT), proven={})
         kwargs = dict(model="m-1", provider="custom", jobs_root=self.tmp, env=self.env, unsandboxed=True, limit=1)
-        with self.assertRaisesRegex(run.Refused, "has not passed"):
-            run.Run(bench, agent, **kwargs)
-        directory = run.run(bench, agent, regression=True, **kwargs)
-        with open(os.path.join(directory, "config.json")) as f:
-            self.assertTrue(json.load(f)["standard"]["regression"]["unmet_requirements"])
+        directory = run.run(bench, agent, **kwargs)
+        self.assertEqual(agent["proven"], {})
         results, _ = self.outcomes(directory)
         self.assertEqual([t.outcome for t in results.values()], [classify.RESOLVED])
         with self.assertRaisesRegex(run.Refused, "reference agent"):
-            run.Run(bench, dict(agent, only_for=["elsewhere"]), regression=True, **kwargs)
+            run.Run(bench, dict(agent, only_for=["elsewhere"]), **kwargs)
 
     def test_a_pair_that_does_not_fit_is_refused_before_anything_starts(self):
         with self.assertRaisesRegex(run.Refused, "takes a Module"):
@@ -1393,6 +1519,14 @@ class RunTest(unittest.TestCase):
         typed = run.Run(b, o, model="m", provider="openrouter", env=env, unsandboxed=True, jobs_root=self.tmp,
                         judge_model="anthropic/claude-x", simulator_model="openai/gpt-5")
         self.assertEqual((typed.judge_model, typed.simulator_model), ("anthropic/claude-x", "openai/gpt-5"))   # what was typed goes as typed
+        # a simulator scoped to other datasets: this one's run asks none, and refuses its own provider
+        scoped = dict(b, simulator=dict(b["simulator"], datasets=["talk"]), datasets=b["datasets"] + [{"id": "talk", "units": 1}])
+        for ds, want in (("all", None), ("talk", "openai/gpt-4.1-2025-04-14")):
+            r = run.Run(scoped, o, model="m", provider="openrouter", env=env, unsandboxed=True, jobs_root=self.tmp, dataset=ds)
+            self.assertEqual(r.simulator_model, want)
+        with self.assertRaisesRegex(run.Refused, "--simulator-provider: .* has no user simulator"):
+            run.Run(scoped, o, model="m", provider="openrouter", env=dict(env, OPENAI_API_KEY="k"), unsandboxed=True,
+                    jobs_root=self.tmp, dataset="all", simulator_provider="openai")
 
     def test_an_experiment_judge_runs_only_as_the_model_the_run_names(self):
         b = definitions.get("benchmark", "fakebench", ROOT)
@@ -1412,7 +1546,7 @@ class RunTest(unittest.TestCase):
         b["score"] = dict(b["score"], judge={"model": "the-judge", "says": "a judge"})
         Echo.refused = "the-judge"
         job_dir = run.run(b, definitions.get("agent", "fake", ROOT), model="m-1", provider="custom", jobs_root=self.tmp,
-                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, proving=True, limit=1)
+                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, limit=1)
         (t,) = parse.parse_job(job_dir).trials
         self.assertEqual(t.exception_type, "RateLimitError")
         self.assertIn(t.outcome, classify.INFRA_OUTCOMES)
@@ -1427,7 +1561,7 @@ class RunTest(unittest.TestCase):
             f.write(CWD_DRIVER)
         b = dict(definitions.get("benchmark", "fakebench", ROOT), _here=here, driver={"command": ["python3", "{here}/driver.py"]})
         job_dir = run.run(b, definitions.get("agent", "fake", ROOT), model="m-1", provider="custom", jobs_root=self.tmp,
-                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, proving=True, limit=1)
+                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, limit=1)
         self.assertEqual(os.listdir(here), ["driver.py"])
         self.assertTrue(os.path.isfile(os.path.join(job_dir, ".work", "driver", "data", ".cache")))
 
@@ -1443,7 +1577,7 @@ class RunTest(unittest.TestCase):
                  needs=["agent.task/v1", "agent.conversation/v1"], driver={"command": ["python3", "{here}/driver.py"]})
         t0 = time.time()
         job_dir = run.run(b, definitions.get("agent", "fake", ROOT), model="m-1", provider="custom", jobs_root=self.tmp,
-                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, proving=True, limit=1,
+                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, limit=1,
                           timeouts={"agent": 2, "score": 30}, max_turns=50)
         self.assertLess(time.time() - t0, 30)                    # 50 turns of 0.6 s would be 30 s
         by_unit, _ = self.outcomes(job_dir)
@@ -1454,7 +1588,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual((std["timeouts"], std["max_turns"]), ({"agent": 2.0, "score": 30.0}, 50))
         # its last allowed turn done in time, the user's reply after it is past the agent's limit
         job_dir = run.run(b, definitions.get("agent", "fake", ROOT), model="m-1", provider="custom", jobs_root=self.tmp,
-                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, proving=True, limit=1,
+                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, limit=1,
                           timeouts={"agent": 0.5, "score": 30}, max_turns=1)
         by_unit, _ = self.outcomes(job_dir)
         self.assertEqual((by_unit["a"].exception_type, by_unit["a"].reward), ("", 1.0))
@@ -1473,7 +1607,7 @@ class RunTest(unittest.TestCase):
         b = dict(definitions.get("benchmark", "fakebench", ROOT), _here=here,
                  needs=["agent.task/v1", "agent.conversation/v1"], driver={"command": ["python3", "{here}/driver.py"]})
         job_dir = run.run(b, definitions.get("agent", "fake", ROOT), model="m-1", provider="custom", jobs_root=self.tmp,
-                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, proving=True, max_calls=3)
+                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, max_calls=3)
         by_unit, _ = self.outcomes(job_dir)
         for u in ("a", "b"):
             self.assertEqual((by_unit[u].exception_type, by_unit[u].outcome), (relay.CALLS_ERROR, classify.AGENT_ERROR), u)
@@ -1482,7 +1616,7 @@ class RunTest(unittest.TestCase):
             self.assertEqual(json.load(f)["standard"]["max_calls"], 3)
         with self.assertRaises(run.Refused):
             run.run(b, definitions.get("agent", "fake", ROOT), model="m-1", provider="custom", jobs_root=self.tmp,
-                    env=self.env, say=lambda s: None, unsandboxed=True, proving=True, max_calls=0)
+                    env=self.env, say=lambda s: None, unsandboxed=True, max_calls=0)
 
     def test_a_running_units_steps_and_calls_reach_the_live_feed_before_its_end(self):
         """The progress file setup names and the relay's record of the agent's calls: on the feed as
@@ -1493,7 +1627,7 @@ class RunTest(unittest.TestCase):
             f.write(PROGRESS_DRIVER)
         b = dict(definitions.get("benchmark", "fakebench", ROOT), _here=here, driver={"command": ["python3", "{here}/driver.py"]})
         job_dir = run.run(b, definitions.get("agent", "fake", ROOT), model="m-1", provider="custom", jobs_root=self.tmp,
-                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, proving=True, max_calls=5)
+                          concurrency=1, env=self.env, say=lambda s: None, unsandboxed=True, max_calls=5)
         with open(os.path.join(job_dir, "events.jsonl")) as f:
             events = [json.loads(l) for l in f]
         kinds = [e["event"] for e in events]
@@ -1523,7 +1657,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(definitions.problems(b, "benchmark"), [])
         o = definitions.get("agent", "fake", ROOT)
         job_dir = run.run(b, o, model="m-1", provider="custom", jobs_root=self.tmp, concurrency=1, env=self.env, say=lambda s: None,
-                          unsandboxed=True, proving=True, limit=1, simulator_model="another-user")
+                          unsandboxed=True, limit=1, simulator_model="another-user")
         trial = os.path.join(job_dir, [t for t in os.listdir(job_dir) if "__u" in t][0])
         with open(os.path.join(trial, "verifier", "score.json")) as f:
             detail = json.load(f)["detail"]
@@ -1561,7 +1695,7 @@ class RunTest(unittest.TestCase):
                  simulator={"model": "contact-model", "says": "desktop contacts"})
         o = definitions.get("agent", "fake", ROOT)
         job_dir = run.run(b, o, model="m-1", provider="custom", jobs_root=self.tmp, concurrency=1, env=self.env,
-                          say=lambda s: None, unsandboxed=True, proving=True, limit=1)
+                          say=lambda s: None, unsandboxed=True, limit=1)
         trial = os.path.join(job_dir, [t for t in os.listdir(job_dir) if "__u" in t][0])
         with open(os.path.join(trial, "verifier", "score.json")) as f:
             detail = json.load(f)["detail"]
@@ -1585,7 +1719,7 @@ class RunTest(unittest.TestCase):
         o = definitions.get("agent", "fake", ROOT)
         with mock.patch.object(acp.Client, "new_session", autospec=True, side_effect=acp.Client.new_session) as opened:
             job_dir = run.run(b, o, model="m-1", provider="custom", jobs_root=self.tmp, concurrency=1, env=self.env,
-                              say=lambda s: None, unsandboxed=True, proving=True, limit=1)
+                              say=lambda s: None, unsandboxed=True, limit=1)
         trial = os.path.join(job_dir, [t for t in os.listdir(job_dir) if "__u" in t][0])
         with open(os.path.join(trial, "verifier", "score.json")) as f:
             detail = json.load(f)["detail"]

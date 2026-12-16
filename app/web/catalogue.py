@@ -13,6 +13,7 @@ import time
 from flask import abort, flash, jsonify, redirect, render_template, request, url_for
 from nullius import execution, gitrefs, paths, providers, secrets, settings
 from nullius.catalogue import catalog, citation, harbor_entry, sources, storage
+from nullius.runs import parse
 from nullius.standard.contract import definitions as standard_definitions
 from nullius.standard.pages import howto
 from nullius.standard.proofs import prove
@@ -28,14 +29,14 @@ from . import shared
 @app.route("/benchmarks")
 def benchmarks_page():
     cat = shared._catalog_cached()
-    return render_template("catalogue/benchmarks.html", cat=cat, items=suite_cards(cat) + benchmark_cards(cat), choices=benchmark_choices(cat),
+    return render_template("catalogue/benchmarks.html", cat=cat, items=benchmark_cards(cat) + suite_cards(cat), choices=benchmark_choices(cat),
                            prompts=howto.prompts(), catalogue_dir=paths.catalogue_dir())
 
 
 RUNS_WITH = {"standard": ("Nullius", "the Nullius standard"), "harbor": ("Harbor", "Harbor")}
-# what a benchmark evaluates (``recipe.benchmarks``' family): its agents or its Modules, as a card and its filter say it;
+# What a benchmark evaluates: models, agents or Modules, shared with the command;
 # the filters keep the value saved filters hold (``names.wire``)
-FAMILIES = {"agent": "Agents", "module": "Modules"}
+EVALUATES = standard_definitions.EVALUATES
 
 
 def benchmark_cards(cat) -> list:
@@ -57,11 +58,11 @@ def suite_cards(cat) -> list:
         return [c for c in cat.categories if c in used]
     return [{"key": s["key"], "group": "Suites", "href": url_for("suite_page", key=s["key"]), "keys": s["key"],
              "search": " ".join([s["label"], s["key"], "suite", *categories(s), *{m["benchmark"] for m in s["members"]}]),
-             "category": categories(s), "origin": [], "icon": None, "title": s["label"], "domain": s["summary"],
+             "category": categories(s), "hide": ["category"], "origin": [], "icon": None, "title": s["label"], "domain": s["summary"],
              "runs": [{"text": RUNS_WITH["standard"][0], "class": "rt-standard", "title": "Runs with " + RUNS_WITH["standard"][1], "value": "standard"}],
-             "needs": [], "tasks": {"text": f"{suites.tasks(s):,}", "label": "Tasks", "value": suites.tasks(s)}, "versions": {},
+             "needs": [], "tasks": {"text": parse.count(suites.tasks(s)), "label": "Tasks", "value": suites.tasks(s)}, "versions": {},
              "datasets": {"text": len({m["benchmark"] for m in s["members"]}), "label": "Benchmarks"},
-             "evaluates": {"text": FAMILIES["agent"], "value": standard_definitions.names.wire("agent")}, "scoring": "", "blocker": ""}
+             "evaluates": {"text": EVALUATES["agent"], "value": standard_definitions.names.wire("agent")}, "scoring": "", "blocker": ""}
             for s in suites.load()[0] if s["version"] == s["default"]]
 
 
@@ -94,7 +95,7 @@ def benchmark_choices(cat) -> dict:
         for n, label in (row["host"] or {}).items():
             needs[n] = min(needs.get(n, label), label, key=len)
     return {"category": [(c, c) for c in cat.categories], "runs": [(way, label) for way, (label, _) in RUNS_WITH.items()],
-            "origin": [(o, o.capitalize()) for o in catalog.ORIGINS], "evaluates": [(standard_definitions.names.wire(k), v) for k, v in FAMILIES.items()],
+            "origin": [(o, o.capitalize()) for o in catalog.ORIGINS], "evaluates": [(standard_definitions.names.wire(k), v) for k, v in EVALUATES.items()],
             "needs": [NEEDS_NOTHING, *sorted(needs.items(), key=lambda x: x[1])]}
 
 
@@ -112,7 +113,7 @@ def _card(row, sheet) -> dict:
             "tasks": {"text": tasks, "label": "Tasks", "title": "Tasks per dataset" if unit == "tasks each" else "Tasks", "value": tasks.replace(",", "").split("–")[-1]},
             "versions": {v: {"text": n, "label": "Tasks", "title": "Tasks per dataset" if u == "tasks each" else "Tasks"} for v, (n, u) in row["versions"].items()},
             "datasets": {"text": len(ds), "label": "Datasets" if len(ds) != 1 else "Dataset"},
-            "evaluates": {"text": FAMILIES[row["family"]], "value": standard_definitions.names.wire(row["family"]), "title": f"{row['kind'].capitalize()} Modules" if row["kind"] else ""},
+            "evaluates": [{"text": EVALUATES[k], "value": standard_definitions.names.wire(k), "title": f"{row['kind'].capitalize()} Modules" if row["kind"] else ""} for k in row["evaluates"]],
             "scoring": b.scoring, "blocker": b.blocker[:1].upper() + b.blocker[1:]}
 
 
@@ -659,7 +660,7 @@ def _logo(values: dict):
             return None, "logo: a PNG, JPEG or SVG file"
         raw = up.read()
         if len(raw) > LOGO_MAX:
-            return None, f"logo: {len(raw) // 1000} KB; keep it under {LOGO_MAX // 1000} KB (a 64 px image is plenty)"
+            return None, f"logo: {len(raw) // 1000} kB; keep it under {LOGO_MAX // 1000} kB (a 64 px image is plenty)"
         return {"kind": kind, "data": base64.b64encode(raw).decode(), "name": os.path.basename(up.filename)}, None
     kept = re.match(r"^data:(image/png|image/jpeg|image/svg\+xml);base64,([A-Za-z0-9+/=]+)$", values.get("logo_kept") or "")
     if kept and len(kept.group(2)) * 3 // 4 <= LOGO_MAX:

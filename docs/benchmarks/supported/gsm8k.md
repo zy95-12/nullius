@@ -12,7 +12,7 @@ Grade-school math word problems that take two to eight steps of basic arithmetic
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>1319</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2110.14168">Training Verifiers to Solve Math Word Problems</a>, arXiv · 2021</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>task/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>task/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -33,7 +33,7 @@ Grade-school math word problems that take two to eight steps of basic arithmetic
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `gsm8k` | Original · No agent · Any of your choice | `temperature` |
+| `gsm8k` | Model only · Any of your choice | `temperature` |
 
 ## Options
 

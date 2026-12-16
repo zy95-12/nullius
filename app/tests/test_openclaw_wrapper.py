@@ -47,6 +47,33 @@ class WrapperTests(unittest.TestCase):
         self.assertEqual(lines[2], prompt)
         self.assertEqual(json.loads(lines[1])["params"], {"cwd": "/work/with spaces", "mcpServers": []})
 
+    def test_after_initialize_everything_waits_for_the_gateway_to_be_ready(self):
+        initial = b'{"id":1,"method":"initialize","params":{}}\n'
+        target, seen = io.BytesIO(), []
+        ready = Mock(side_effect=lambda: seen.append(target.getvalue()))
+        wrapper.forward_requests(io.BytesIO(initial + json.dumps(self.request([])).encode() + b'\n'),
+                                 target, ["node"], {}, ready=ready)
+        ready.assert_called_once_with()
+        self.assertEqual(seen, [initial])           # initialize before the wait, session/new after it
+        self.assertEqual(len(target.getvalue().splitlines()), 2)
+
+    def test_ready_is_the_gateways_readyz(self):
+        gateway = Mock()
+        gateway.poll.return_value = None
+        with patch.object(wrapper.urllib.request, "urlopen", side_effect=[
+                OSError("refused"), io.BytesIO(b'{"ready": false}'), io.BytesIO(b'{"ready": true}')]) as asked, \
+                patch.object(wrapper.time, "sleep"):
+            wrapper.wait_ready(2345, gateway, 150)
+        self.assertEqual(asked.call_count, 3)
+        self.assertEqual(asked.call_args.args[0], "http://127.0.0.1:2345/readyz")
+        with patch.object(wrapper.urllib.request, "urlopen", side_effect=OSError("refused")), \
+                patch.object(wrapper.time, "monotonic", side_effect=[0, 151]), patch.object(wrapper.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "not ready within 150 seconds"):
+                wrapper.wait_ready(2345, gateway, 150)
+        gateway.poll.return_value = 1
+        with self.assertRaisesRegex(RuntimeError, "exited before it was ready"):
+            wrapper.wait_ready(2345, gateway, 150)
+
     def test_configuration_failure_does_not_open_toolless_session(self):
         for error in (None, subprocess.TimeoutExpired("config", 120), OSError("cannot start")):
             with self.subTest(error=error):
@@ -133,10 +160,11 @@ class Lifecycle(unittest.TestCase):
                         patch.object(wrapper.sys, "stdin", SimpleNamespace(buffer=io.BytesIO())), \
                         patch.object(wrapper.socket, "socket") as sock, \
                         patch.object(wrapper.socket, "create_connection"), \
+                        patch.object(wrapper, "wait_ready") as ready, \
                         patch.object(wrapper.subprocess, "Popen", side_effect=[gateway, bridge]) as start, \
                         patch.object(wrapper, "stop") as stop, \
                         patch.object(wrapper, "forward_requests", side_effect=RuntimeError("rejected")
-                                     if mode == "config-failed" else None), \
+                                     if mode == "config-failed" else None) as forward, \
                         patch.object(wrapper.threading, "Thread") as thread:
                     sock.return_value.__enter__.return_value.getsockname.return_value = ("127.0.0.1", 2345)
                     thread.side_effect = lambda *, target, daemon: SimpleNamespace(start=target)
@@ -146,6 +174,9 @@ class Lifecycle(unittest.TestCase):
                         self.assertEqual(stop.call_args_list, [call(gateway)])
                     else:
                         self.assertEqual(wrapper.main(), {"success": 0, "bridge-failed": 7, "config-failed": 1}[mode])
+                        ready.assert_not_called()                   # the bridge starts on an open port; its session waits
+                        forward.call_args.kwargs["ready"]()
+                        ready.assert_called_once_with(2345, gateway, 150)
                         self.assertEqual(stop.call_args_list[-2:], [call(bridge), call(gateway)])
                         self.assertTrue(bridge.stdin.closed)
                     for started in start.call_args_list:

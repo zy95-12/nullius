@@ -157,6 +157,124 @@ class Judge(Case):
         self.assertLess(time.monotonic() - t0, 45)
 
 
+class ExternalAgent(Case):
+    def run_py(self, *, child=None):
+        self.write("run.py", f"""
+            import json, os, re, subprocess, sys
+            OpenAI = None
+            def main():
+                a = sys.argv
+                out = os.path.join(a[a.index('--output_dir') + 1], 't', 'taskArXiv--0')
+                os.makedirs(out)
+                if {child!r}:
+                    p = subprocess.Popen(['sleep', '60'])
+                    open({child!r}, 'w').write(str(p.pid))
+                messages = [{{'role': 'system', 'content': 'The upstream instructions.'}}]
+                client = OpenAI(api_key='unused')
+                for step in range(15):
+                    open(os.path.join(out, 'screenshot' + str(step) + '.png'), 'wb').write(b'image')
+                    messages.append({{'role': 'user', 'content': [{{'type': 'text', 'text': 'page ' + str(step)}},
+                                      {{'type': 'image_url', 'image_url': {{'url': 'data:image/png;base64,aW1hZ2U='}}}}]}})
+                    try:
+                        response = client.chat.completions.create(messages=messages, timeout=30)
+                    except RuntimeError:
+                        break
+                    text = response.choices[0].message.content
+                    messages.append({{'role': 'assistant', 'content': text}})
+                    parts = re.split(r'Thought:|Action:|Observation:', text)
+                    if len(parts) > 2 and parts[2].strip().startswith('ANSWER; ') and parts[2].strip() != 'ANSWER;':
+                        break
+                json.dump(messages, open(os.path.join(out, 'interact_messages.json'), 'w'))
+            """)
+
+    def setup_agent(self, given=True):
+        with mock.patch.dict(os.environ, NULLIUS_DATASET=self.dataset), \
+                mock.patch.object(sys, "path", [HERE, *sys.path]):
+            got = self.driver.setup("ArXiv--0", self.dir, participant="agent", deadline=time.time() + 30)
+        self.addCleanup(self.driver.end, "ArXiv--0", self.dir)
+        if given:
+            self.driver.task_given("ArXiv--0")
+        return got
+
+    def mcp(self, setup):
+        p = subprocess.Popen([sys.executable, os.path.join(HERE, "webvoyager_agent.py"), "mcp"],
+                             env=dict(os.environ, **setup["mcp"][0]["env"]),
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+        def cleanup():
+            p.stdin.close()
+            p.wait(5)
+            p.stdout.close()
+        self.addCleanup(cleanup)
+
+        def call(method, params=None):
+            p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}) + "\n")
+            p.stdin.flush()
+            return json.loads(p.stdout.readline())["result"]
+        return call
+
+    def test_external_actions_run_upstream_and_its_judge_reads_the_actual_browser_evidence(self):
+        self.run_py()
+        setup = self.setup_agent(given=False)
+        self.assertNotIn("The upstream instructions.", setup["prompt"])
+        call = self.mcp(setup)
+        self.assertIn("tools", call("initialize")["capabilities"])
+        self.assertEqual([t["name"] for t in call("tools/list")["tools"]], ["observe", "act"])
+        seen = call("tools/call", {"name": "observe"})
+        self.assertFalse(seen["isError"])
+        self.assertIn({"type": "text", "text": "The upstream instructions."}, seen["content"])
+        self.assertIn({"type": "image", "mimeType": "image/png", "data": "aW1hZ2U="}, seen["content"])
+        routing = seen["content"][-1]
+        for protocol_name in ("act", "response", "ANSWER"):
+            self.assertIn(protocol_name, setup["prompt"])
+            self.assertIn(protocol_name, routing["text"])
+        action = "Thought: read.\nAction: Click [4]"
+        early = call("tools/call", {"name": "act", "arguments": {"response": action}})
+        self.assertTrue(early["isError"])
+        self.driver.task_given("ArXiv--0")
+        got = call("tools/call", {"name": "act", "arguments": {"response": action}})
+        self.assertIn({"type": "text", "text": "page 1"}, got["content"])
+        self.assertEqual(got["content"][-1], routing)
+        self.write("evaluation/auto_eval.py", """
+            import json, os
+            OpenAI = lambda **_: object()
+            def auto_eval_by_gpt4v(process_dir, openai_client, api_model, img_num):
+                messages = json.load(open(os.path.join(process_dir, 'interact_messages.json')))
+                assert os.path.exists(os.path.join(process_dir, 'screenshot1.png'))
+                assert messages[2]['content'] == 'Thought: read.\\nAction: Click [4]'
+                return int(messages[-1]['content'] == 'Thought: Finished.\\nAction: ANSWER; 42')
+            """)
+        with mock.patch.dict(os.environ, NULLIUS_DATASET=self.dataset):
+            scored = self.driver.score("ArXiv--0", self.dir, answer="42", deadline=time.time() + 300,
+                                       judge={"model": "j", "base_url": "http://127.0.0.1:9", "key": "relay-word"})
+        self.assertEqual((scored["reward"], scored["detail"]["steps"]), (1.0, 2))
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "control")))
+        ended = call("tools/call", {"name": "act", "arguments": {"response": action}})
+        self.assertIn("task has ended", ended["content"][0]["text"])
+
+    def test_a_formatted_final_answer_is_kept_and_an_unfinished_final_still_writes_evidence(self):
+        for answer in ("Thought: done.\nAction: ANSWER; 42", "Thought: act.\nAction: Click [4]"):
+            with self.subTest(answer=answer):
+                self.run_py()
+                self.setup_agent()
+                session = self.driver.SESSIONS["ArXiv--0"]
+                self.assertTrue(session.finish(answer, time.time() + 10)["done"])
+                with open(os.path.join(self.dir, "results", "t", "taskArXiv--0", "interact_messages.json")) as f:
+                    messages = json.load(f)
+                self.assertEqual(next(m["content"] for m in messages if m["role"] == "assistant"), answer)
+                self.driver.end("ArXiv--0", self.dir)
+
+    def test_ending_an_agent_unit_stops_its_browser_process_group(self):
+        child = os.path.join(self.tmp, "browser-child")
+        self.run_py(child=child)
+        setup = self.setup_agent()
+        with open(child) as f:
+            pid = int(f.read())
+        self.driver.end("ArXiv--0", self.dir)
+        self.assertTrue(gone(pid))
+        self.assertFalse(os.path.exists(setup["mcp"][0]["env"]["WEBVOYAGER_AT"]))
+
+
 class Group(Case):
     def spawn(self):
         child = os.path.join(self.tmp, "child")

@@ -855,6 +855,7 @@ def post(rl: relay.Relay, prep: Prepared, tag: str) -> tuple:
     rec = next(iter(rl.calls(tag)[-1:]), {})
     a.update({"route": tag, "seconds": round(time.time() - t0, 3), "refused": refused,
               "cost_usd": rec.get("cost_usd"), "cost_from": rec.get("cost_from")})
+    rl.flush_exchanges()
     line = next(iter(exchanges.lines(os.path.join(rl.dir, exchanges.FOLDER), tag)), {})
     a["sent_sha256"] = line.get("sent_sha256")
     return a, rec

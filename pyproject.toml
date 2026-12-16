@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nullius-eval"
-version = "0.3.0"
+version = "0.4.0"
 description = "An evaluation framework for AI agents. Bring any benchmark, agent or Module, run it on your machines, and inspect the evidence behind every score. Bring anything, run it, prove it."
 readme = "app/packaging/PYPI.md"
 requires-python = ">=3.12"
@@ -53,7 +53,7 @@ _nullius_app = "app"
 dependencies = {file = ["app/requirements.txt"]}
 
 [tool.setuptools.package-data]
-"nullius.catalogue" = ["agents/*/*.json", "agents/*/*.py", "agents/*/*.toml", "agents/*/*.yaml", "agents/*/*.txt", "benchmarks/*/env/*", "benchmarks/*/*.json", "benchmarks/*/*.md", "benchmarks/*/*.py", "benchmarks/*/*.txt", "benchmarks/*/*.yml", "benchmarks/*/startup/*.py", "suites/*/*.json", "modules/*/*.json", "modules/*/*.py"]
+"nullius.catalogue" = ["agents/*/*.json", "agents/*/*.mjs", "agents/*/*.py", "agents/*/*.toml", "agents/*/*.yaml", "agents/*/*.txt", "benchmarks/*/env/*", "benchmarks/*/*.json", "benchmarks/*/*.md", "benchmarks/*/*.py", "benchmarks/*/*.txt", "benchmarks/*/*.yml", "benchmarks/*/startup/*.py", "suites/*/*.json", "modules/*/*.json", "modules/*/*.py"]
 "nullius.standard" = ["kits/*/*.json", "kits/*/*.py", "kits/*/*.Dockerfile", "kits/*/*.txt"]
 "nullius.judge" = ["floors.json"]
 "nullius.leaderboard" = ["definitions.json"]

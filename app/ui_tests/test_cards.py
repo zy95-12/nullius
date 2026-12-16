@@ -5,6 +5,8 @@ import unittest
 
 import jinja2
 
+from nullius import NO_VALUE
+
 from .test_tables import APP, node
 
 # One field of each slot, given in an order unlike the card's.
@@ -25,6 +27,7 @@ FULL = {'href': '/a', 'id': 'a', 'search': 'Alpha one', 'keys': 'a', 'stat1': {'
 
 class Macros(unittest.TestCase):
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(APP / "templates"), autoescape=True)
+    env.globals["NO_VALUE"] = NO_VALUE          # as the app's
 
     def render(self, cols, items, **kw):
         return re.sub(r">\s+<", "><", self.env.from_string("{% from '_cards.html' import cards %}{{ cards('c', cols, items, **kw) }}")
@@ -46,12 +49,19 @@ class Macros(unittest.TestCase):
                       '<svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg></button></span></div>', html)   # the title row's right: check, then delete
         self.assertIn('<div class="bench-card-foot"><span>ready</span><span class="bench-card-tags"><span class="cat-tag">coding</span></span>'
                       '<span class="bench-harness">v1</span></div></article>', html)                                       # the last row
+        own_row = self.render([dict(c, card_row=True) if c['key'] == 'badge' else c for c in COLS], [FULL])
+        self.assertIn('<span class="bench-card-badge-row run-tags"><span class="run-tag rt-standard">Nullius</span>'
+                      '<span class="run-tag">Harbor</span></span>', own_row)    # a field's multiple values stay together
+        side = self.render([dict(c, card_side=True) if c['key'] == 'stat1' else c for c in COLS], [FULL], variant='benchmark')
+        self.assertIn('class="cards-benchmark" data-cards', side)
+        self.assertIn('<dl class="bench-stats bench-stats-side" style="--stats: 1"><div><dt>Tasks each</dt><dd>5</dd></div></dl>', side)
+        self.assertIn('<dl class="bench-stats" style="--stats: 1"><div><dt>Scorer</dt><dd class="word">tests</dd></div></dl>', side)
 
     def test_empty_slots_take_no_space(self):
         html = self.render(COLS, [{'href': '/b', 'title': 'Beta', 'stat1': 0, 'badge': [], 'tag': '', 'note': None}])
         for absent in ('bench-card-foot', 'bench-card-corner', 'data-check', 'icon-btn', 'bench-card-domain', 'bench-card-runs', 'bench-card-setup', 'bench-card-blocker', 'bench-card-actions'):
             self.assertNotIn(absent, html)
-        self.assertIn('<dl class="bench-stats"><div><dt>Tasks</dt><dd>0</dd></div><div><dt>Scorer</dt><dd class="word">—</dd></div></dl>', html)   # a zero is a value; a missing one keeps its place
+        self.assertIn('<dl class="bench-stats"><div><dt>Tasks</dt><dd>0</dd></div><div><dt>Scorer</dt><dd class="word">–</dd></div></dl>', html)   # a zero is a value; a missing one keeps its place
         self.assertNotIn('bench-stats', self.render(COLS[2:3], [{'href': '/b', 'title': 'Beta'}]))
 
     def test_one_title_at_most_one_text_and_any_number_of_stats(self):
@@ -62,8 +72,8 @@ class Macros(unittest.TestCase):
         stats = [dict(key='s%d' % i, label='S%d' % i, card='stat') for i in range(4)]
         html = self.render([title] + stats, [{'title': 'A', 's0': 1, 's1': '', 's3': 4}, {'title': 'B', 's2': 3}])
         self.assertIn('<div class="bench-grid" style="--stats: 4">', html)                  # a column each, every card alike
-        self.assertIn('<dl class="bench-stats"><div><dt>S0</dt><dd>1</dd></div><div><dt>S1</dt><dd>—</dd></div><div><dt>S2</dt><dd>—</dd></div><div><dt>S3</dt><dd>4</dd></div></dl>', html)
-        self.assertIn('<dl class="bench-stats"><div><dt>S0</dt><dd>—</dd></div><div><dt>S1</dt><dd>—</dd></div><div><dt>S2</dt><dd>3</dd></div><div><dt>S3</dt><dd>—</dd></div></dl>', html)
+        self.assertIn('<dl class="bench-stats"><div><dt>S0</dt><dd>1</dd></div><div><dt>S1</dt><dd>–</dd></div><div><dt>S2</dt><dd>–</dd></div><div><dt>S3</dt><dd>4</dd></div></dl>', html)
+        self.assertIn('<dl class="bench-stats"><div><dt>S0</dt><dd>–</dd></div><div><dt>S1</dt><dd>–</dd></div><div><dt>S2</dt><dd>3</dd></div><div><dt>S3</dt><dd>–</dd></div></dl>', html)
         self.assertNotIn('--stats', self.render([title], [FULL]))
 
     def test_the_corner_takes_a_check_a_delete_or_both(self):

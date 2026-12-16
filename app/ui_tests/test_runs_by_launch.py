@@ -121,6 +121,8 @@ class RunsByLaunch(unittest.TestCase):
         self.assertLess(sweep.index("sweep-0919-oracle</small>"), sweep.index("sweep-0919-strong</small>"))   # the checks' rows first, apart
         self.assertEqual(sweep.count('<tr class="la-control'), 2)
         self.assertIn("75%", text); self.assertIn("33%", text)                         # weak: 1 of the 3 that ran; the rate limit is infra
+        self.assertIn("OpenCode", text); self.assertNotIn("opencode", text)          # the catalogue's name; a key it lacks is kept
+        self.assertIn("my-agent", text)
         self.assertIn("?job=sweep-0919-strong&amp;job=sweep-0919-weak", sweep)      # compare the two finished agents
         self.assertIn("Compare 2", text)
         self.assertIn("No nop or oracle ran with this launch", text_of(later))
@@ -192,7 +194,7 @@ class RunsByLaunch(unittest.TestCase):
         self.assertIn(">claude-code</a>", rec)                                          # its name after the launch's prefix
         solved = {re.findall(r'<small class="mono">([^<]*)</small>', row)[-1]: re.search(r'<td class="num lh-solved">(.*?)</td>', row, re.S).group(1)
                   for row in re.findall(r"<tr .*?</tr>", rec, re.S)}
-        self.assertEqual(solved["sweep-0919-claude-code"], '<span class="faint">—</span>')   # no job: nothing to count, not 0 of 4
+        self.assertEqual(solved["sweep-0919-claude-code"], '<span class="faint">–</span>')   # no job: nothing to count, not 0 of 4
         self.assertEqual(solved["sweep-0919-strong"], '3<span class="faint">/4</span>')
         self.assertIn("Recipe", rec)
         inferred = next(b for b in blocks(html) if "sweep-0919-nop" in b)
@@ -218,13 +220,15 @@ class RunsByLaunch(unittest.TestCase):
 
     def test_a_run_ended_before_its_job_was_written_reads_its_own_state(self):
         """Stopped while its base image was made, or its part died there and the run was stopped at its question:
-        the job's folder holds no job. "not in this workspace" stays for a folder elsewhere, or one holding a job."""
+        the job's folder holds no job. Stopped before it made one: no folder, and no look read its feed. "not in this
+        workspace" stays for a job written, its folder elsewhere, or one holding a job."""
         from nullius import progress
         plan = execution.Plan(name="nop-0919", script="", runner="standard", jobs=[{"name": f"nop-0919-{c}", "agent": c} for c in ("nop", "oracle")],
                               parts=[{"id": c, "label": c, "script": "true"} for c in ("nop", "oracle")])
         died = {"part": 1, "ends": {"nop": {"rc": 137, "at": 2.0, "label": "nop"}}}
-        for record, folder, says in (({}, "progress", "stopped"), (died, "progress", "failed"),
-                                     ({}, None, "not in this workspace"), ({}, "job", "not in this workspace")):
+        fed = {"feeds": {"nop-0919-nop": 812}}
+        for record, folder, says in (({}, "progress", "stopped"), (died, "progress", "failed"), ({}, None, "stopped"),
+                                     (fed, None, "not in this workspace"), ({}, "job", "not in this workspace")):
             with self.subTest(says, folder=folder), tempfile.TemporaryDirectory() as root:
                 ex = execution.Execution(plan, root=root, record={"id": "r4", "state": "stopped", "launched": "nop", "started": 1.0,
                                                                    "finished": 2.0, **record})
@@ -241,7 +245,9 @@ class RunsByLaunch(unittest.TestCase):
                 block = next(b for b in blocks(html) if 'data-launch="run:r4"' in b)
                 self.assertIn(f'<span class="la-state {says.replace(" ", "-")}">', block)
                 self.assertIn(f"Task checks incomplete: nop {says}, oracle not run.", text_of(block))
-                if folder == "progress":
+                if says == "not in this workspace":
+                    self.assertNotIn('<a href="/job/nop-0919-nop?workspace=active">Open', block)
+                else:
                     self.assertIn('<a href="/job/nop-0919-nop?workspace=active">Open', block)
                     self.assertIn(f'id="execution-state">{says}</span>', page)
 
@@ -433,7 +439,9 @@ setImmediate(() => console.log(JSON.stringify(kids.map(k => [k.id || k.className
         self.assertIn('<div id="view-all">', html)
         between = html[html.index('<div id="view-launch"'):html.index('<div id="view-all"')]
         self.assertEqual(between.count("<div"), between.count("</div>"))           # a sibling, never inside the hidden view
-        self.assertIn('aria-pressed="true">All runs</a>', html)
+        self.assertIn('aria-current="true">All runs</a>', html)
+        self.assertNotIn('aria-pressed="true"', html)
+        self.assertRegex(html, r'data-outcome="[a-z_]+" aria-pressed="false"')
         for job in self.jobs:
             self.assertIn(f'<td data-col="run"><a href="/job/{job.job_id}?', html)   # every run, one row
         self.assertIn("Tick two or more runs to compare", html)

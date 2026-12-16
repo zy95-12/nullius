@@ -19,7 +19,7 @@
     {% elif fp.label %}
     <p><b>{{ fp.labels[fp.label.label] }}</b>{% if fp.label.note %} · {{ fp.label.note }}{% endif %}</p>
     {% endif %}
-    {% if fp.label %}<p class="small faint" id="fa-label-by"><span id="fa-label-value">{{ fp.labels[fp.label.label] }}</span> · {{ fp.label.by }} · {{ fp.label.at[:10] }}</p>{% endif %}
+    {% if fp.label %}<p class="small faint" id="fa-label-by"><span id="fa-label-value">{{ fp.labels[fp.label.label] }}</span> · {{ fp.label.by }} · {{ fp.label.at|day }}</p>{% endif %}
     {% if fp.model_labels %}<p class="small faint" id="fa-model-labels">{% for m in fp.model_labels %}{{ ' · ' if not loop.first }}{{ m.name }}: <b>{{ fp.labels.get(m.label, m.label|capitalize) }}</b>{% if m.label_p is not none %} <span title="The probability the judge gave this answer">{{ '%.0f'|format(m.label_p * 100) }}%</span>{% endif %}{% endfor %}</p>
     {% elif fp.suggests %}<p class="small faint" id="fa-suggestion">Judge suggests {% for k in fp.suggests %}{{ ' or ' if not loop.first }}{{ fp.labels[k] }}{% endfor %}</p>{% endif %}
   </section>
@@ -45,7 +45,7 @@
     <p>{{ fl.category|replace('_', ' ') }}</p>
     {% if fl.evidence %}<p class="small">{{ fl.evidence }}</p>{% endif %}
     {% else %}<p class="small faint">Not flagged</p>{% endif %}
-    {% if fl %}<p class="small faint"><b id="fa-flag-value">{{ fl.kind|capitalize }}</b> · {{ fl.by }} · {{ fl.at[:10] }}{% if fl.status == 'pending' %} <span class="chip-pending">pending</span>{% endif %}{% if fl.accepted_by and fl.accepted_by != fl.by %} · accepted by {{ fl.accepted_by }}{% endif %}</p>{% endif %}
+    {% if fl %}<p class="small faint"><b id="fa-flag-value">{{ fl.kind|capitalize }}</b> · {{ fl.by }} · {{ fl.at|day }}{% if fl.status == 'pending' %} <span class="chip-pending">pending</span>{% endif %}{% if fl.accepted_by and fl.accepted_by != fl.by %} · accepted by {{ fl.accepted_by }}{% endif %}</p>{% endif %}
     {% if fp.model_flags %}<p class="small faint" id="fa-model-flags">{% if fp.attempt %}On this attempt: {% endif %}{% for m in fp.model_flags %}{{ ' · ' if not loop.first }}{{ m.name }}: <b>{{ fp.flag_names.get(m.flag, m.flag) }}</b>{% if m.flag_p is not none %} <span title="The probability the judge gave this answer">{{ '%.0f'|format(m.flag_p * 100) }}%</span>{% endif %}{% endfor %}</p>{% endif %}
   </section>
 </div>

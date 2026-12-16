@@ -117,6 +117,16 @@ class AttemptRoutes(unittest.TestCase):
         # the attempt tabs carry the evidence tab along; the All attempts tab does not
         self.assertEqual(html.count("data-keep-tab"), 3)
 
+    def test_a_sub_page_marks_its_rail_item_and_roots_its_crumb_at_runs(self):
+        for path in ("/job/repeat-run", "/trial/repeat-run/auth-token__a/attempts"):
+            html = self.get(path)
+            self.assertEqual(re.findall(r'class="nav-item on" href="([^"]*)"', html), ["/runs"], path)
+            crumb = re.search(r'<span class="crumb">(.*?)</span>', html, re.S).group(1)
+            self.assertTrue(crumb.lstrip(" /").startswith('<a href="/runs">Runs</a>'), crumb)
+        crumb = re.search(r'<span class="crumb">(.*?)</span>', html, re.S).group(1)
+        self.assertEqual(re.findall(r'<a href="([^"]*)"', crumb),
+                         ["/runs", "/job/repeat-run", "/trial/repeat-run/auth-token__a"])
+
     def test_a_task_attempted_once_has_no_attempt_tabs(self):
         html = self.get("/trial/repeat-run/single__a")
         self.assertEqual(tabs(html), [])
@@ -158,7 +168,7 @@ class AttemptRoutes(unittest.TestCase):
                                                   ("g__a", "g", 3, 1, None), ("g__b", "g", 4, 0, None)])
         self.stack.enter_context(patch.object(workspace, "load_jobs", return_value=[run]))
         html = self.get("/job/one-form")
-        for name, number, word in (("p__a", "1/1", False), ("f__a", "0/1", True), ("i__a", "—", True),
+        for name, number, word in (("p__a", "1/1", False), ("f__a", "0/1", True), ("i__a", "–", True),
                                    ("g__a", "1/1", False), ("g__b", "0/1", True)):
             with self.subTest(name):
                 cell = html.split(f'data-trial="{name}"', 1)[1].split('<td class="outcome">', 1)[1].split("</td>", 1)[0]

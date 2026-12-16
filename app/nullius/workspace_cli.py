@@ -24,7 +24,7 @@ import json
 import os
 import sys
 
-from nullius import execution, workspace, workspace_runs
+from nullius import NO_VALUE, execution, workspace, workspace_runs
 from nullius.runs import parse
 
 EXIT_OK = 0
@@ -103,10 +103,10 @@ def _list(args) -> int:
         return EXIT_OK
     width = max(len(ws.name) for ws in found)
     for ws, r in zip(found, rows):
-        opened = (ws.opened or "")[:16].replace("T", " ")
+        opened = parse.when(ws.opened)
         print(f"{ws.name:<{width}}  {ws.label}")
         said = f"runs {r['runs']} · checks {r['checks']} · " if r["runs"] is not None else ""
-        print(f"{'':<{width}}  {said}opened {opened or '—'}")
+        print(f"{'':<{width}}  {said}opened {opened or NO_VALUE}")
         if not r["readable"]:
             print(f"{'':<{width}}  {workspace.UNREADABLE}")
         for root in workspace.walked(ws) if r["readable"] else ():

@@ -6,7 +6,9 @@ description: Analyse benchmark runs made with Nullius (or any Harbor job output)
 # Run analysis
 
 The work splits cleanly in two. Counting is done by the bundled script, which reads only the standard
-Harbor files and therefore works for any benchmark and any agent. Explaining is done by you: reading
+Harbor files and therefore works for model-only, agent and pipeline runs.
+Read `standard.setup.answerer` and `standard.setup.label` when recorded; `agent/` paths and
+ATIF `agent` roles alone do not establish an agent loop. Older runs may not record the kind. Explaining is done by you: reading
 trajectories, finding causes, and writing findings that are backed by counts.
 
 ## What a run looks like

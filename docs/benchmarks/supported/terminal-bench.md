@@ -12,7 +12,7 @@ Real terminal tasks in a container: build, configure, debug.
 <tr><th>Runs on</th><td>Nullius, Harbor</td></tr>
 <tr><th>Tasks</th><td>89</td></tr>
 <tr><th>Paper</th><td><a href="https://openreview.net/forum?id=a7Qa4CcHak">Terminal-Bench: Benchmarking Agents on Hard, Realistic Tasks in Command Line Interfaces</a>, ICLR · 2026</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets

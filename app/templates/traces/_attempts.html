@@ -10,7 +10,7 @@
   <a class="attempt-tab oc-{{ a.outcome }}" data-keep-tab
      href="{{ url_for('trial', job_id=job.job_id, trial_name=a.trial_name, workspace=workspace) }}"
      title="Attempt {{ loop.index }}: {{ a.outcome_label }}{% if a.n_retries %} on try {{ a.n_retries + 1 }}{% endif %}"{% if on %} aria-current="{{ 'true' if shown is not none and shown.trial_name != a.trial_name else 'page' }}"{% endif %}>{{ ('Attempt ' if attempts.n <= 4 else '') ~ loop.index }}
-    {%- if a.n_retries %}<svg class="ic attempt-retried" aria-hidden="true"><use href="#i-refresh"/></svg>{% endif %}</a>
+    {%- if a.n_retries %}<svg class="ic attempt-retried" aria-hidden="true"><use href="#i-repeat"/></svg>{% endif %}</a>
   {%- endfor %}
   <a class="attempt-tab all" href="{{ url_for('trial_attempts', job_id=job.job_id, trial_name=(current or attempts.trials[0]).trial_name, workspace=workspace) }}"
      {% if current is none %} aria-current="page"{% endif %}>All attempts</a>
@@ -43,6 +43,6 @@
 {%- if attempts.has_verdicts %}<b>{{ attempts.n_passed }}/{{ attempts.n_ran }}</b>{% if word %} passed{% endif %}
 {%- elif attempts.mean_score is not none %}<span title="Mean score of {{ attempts.n_scored }} attempt{{ '' if attempts.n_scored == 1 else 's' }}">{% if word %}mean {% endif %}<b>{{ '%.2f'|format(attempts.mean_score) }}</b></span>
 {%- elif word %}{{ attempts.n }} attempts
-{%- else %}<b class="faint">—</b>{% endif %}
+{%- else %}<b class="faint">{{ NO_VALUE }}</b>{% endif %}
 {%- if word and attempts.n_infra %}<span class="faint"> · {{ attempts.n_infra }} infra</span>{% endif %}
 {%- endmacro %}

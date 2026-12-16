@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import unittest
 import urllib.error
 
@@ -111,6 +112,19 @@ class TheRecipe(unittest.TestCase):
         said = lambda out: [e["message"] for e in out["errors"] if "user simulator speaks" in e["message"]]
         self.assertTrue(said(recipe.compile(r)))
         self.assertEqual(said(recipe.compile(dict(r, simulator_provider="openrouter"))), [])
+
+    def test_a_simulator_scoped_to_one_dataset_is_asked_and_provided_on_that_dataset_alone(self):
+        """Claw-Eval's simulated user plays its Multi-turn tasks alone: General's job names no simulator, nor its provider."""
+        r = a_recipe(benchmark="claw-eval", other="codex", provider="openai", model="gpt-5.6-luna", judge_model="gpt-5.6-luna",
+                     simulator_provider="openrouter")
+        runs = lambda out: {re.search(r"--dataset (\S+)", l).group(1): l for l in out["script"].splitlines() if "standard run" in l}
+        for datasets, roles in ((["general"], {}), (["general", "multi_turn"], {"simulator": "openrouter"})):
+            with self.subTest(datasets=datasets):
+                out = recipe.compile(dict(r, datasets=datasets))
+                self.assertEqual((out["errors"], out["roles"]), ([], roles))
+                self.assertNotIn("simulator", runs(out)["general"])
+                self.assertEqual("user simulator" in next(row[2] for row in out["review"] if row[1] == "Model"), bool(roles))
+        self.assertIn("--simulator-provider openrouter", runs(out)["multi_turn"])
 
     def test_controls_alone_run_on_their_judges_own_provider_and_a_named_endpoint_is_named(self):
         d = defs(judged())

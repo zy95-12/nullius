@@ -12,13 +12,14 @@ require(process.argv[2]);
 document.createElement = tag => new El(tag);
 global.innerWidth = 1280; global.innerHeight = 800;
 global.addEventListener = () => {};
+global.nulliusWhen = stamp => String(stamp || '');                 // when.js, which test_trial_head runs
 global.location = {get href() { return 'http://nullius/compare?pick=a:r1&pick=b:&cohort=matched'; }, set href(url) { this.went = url; }};
 const replaced = [], fetched = [];
 global.history = {replaceState: (state, title, url) => replaced.push(url)};
 let served = {runs: [], same: 0};
 global.nulliusFetch = url => { fetched.push(url); return Promise.resolve({ok: true, json: () => Promise.resolve(served)}); };
 const C = window.NulliusCompare;
-const run = (id, agent, launch, extra = {}) => ({value: 'a:' + id, id, agent, model: 'm', where: 'Bench / set', date: 'Sep 01  10:00', launch, check: false, shards: 1, ...extra});
+const run = (id, agent, launch, extra = {}) => ({value: 'a:' + id, id, agent, model: 'm', where: 'Bench / set', date: '2026-09-01 10:00', launch, check: false, shards: 1, ...extra});
 const RUNS = [run('r1', 'claude-code', 'L2'), run('r2', 'codex', 'L2', {shards: 3}), run('r3', 'nop', 'L1', {check: true, model: ''})];
 // a column's cells as compare.html writes them, in its rows: its header, its workspace, its run (held together here)
 const column = (k, run, ws) => {
@@ -57,13 +58,13 @@ const out = {items: list.children.map(li => [li.getAttribute('role'), li.textCon
 process.stdout.write(JSON.stringify(out));
 ''')
         self.assertEqual(got["items"], [
-            ["option", "claude-code · mSep 01  10:00Bench / set"],
+            ["option", "claude-code · m2026-09-01 10:00Bench / set"],
             ["separator", "Other datasets"],                                   # the baseline's dataset first, then the rest
-            ["option", "codex · m3 shardsSep 01  10:00Bench / set"],
+            ["option", "codex · m3 shards2026-09-01 10:00Bench / set"],
             ["separator", ""],                                                 # a line between launches
-            ["option", "nopcheckSep 01  10:00Bench / set"],                   # a check, said so
+            ["option", "nopcheck2026-09-01 10:00Bench / set"],                   # a check, said so
         ])
-        self.assertEqual((got["button"], got["tip"]), ("claude-code · mSep 01  10:00Bench / set", "r1"))
+        self.assertEqual((got["button"], got["tip"]), ("claude-code · m2026-09-01 10:00Bench / set", "r1"))
         self.assertFalse(got["open"])                                          # a column with its run stays closed
 
     def test_search_words_in_any_order_and_the_keys_pick_a_run(self):

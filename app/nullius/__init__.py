@@ -22,3 +22,5 @@ rendered page, one package per purpose:
   hosts and their keys, a repository's branches and tags.
 - `workspace`, `settings`, `redact` — cross-cutting, at the top.
 """
+
+NO_VALUE = "–"    # the mark for no value, on every page and in every command: an en dash

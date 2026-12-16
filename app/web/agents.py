@@ -1,11 +1,11 @@
 """The Agents, Modules and Kits catalogues: the standard's agents and Modules as cards,
-each opening a page of its own - what it has proven, what it can run, and a
+each opening a page of its own - what its kits scored, what it can run, and a
 check of its ports.
 
 Each entry is its definition in the catalogue (``catalogue/agents/<key>/``,
-``catalogue/modules/<key>/``, ``docs/standard.md``): its port proofs and benchmark compatibility drive the page. *Prove its ports* runs its conformance
+``catalogue/modules/<key>/``, ``docs/standard.md``): its kits' scores and the benchmarks it can be given drive the page. *Prove its ports* runs its conformance
 kits as a run of this machine (``standard/pages/recipe.py``, ``conformance``), the
-record rewritten by what passes.
+record rewritten by each kit's score.
 
 A versioned entry is one card; ``?v=`` picks the version its page shows.
 """
@@ -66,7 +66,7 @@ def _choices(kind: str, entries: list) -> dict:
     have = {e["d"].get("from") for e in entries}
     origins = {o["value"] for e in entries for o in origin_tags(e["d"])}
     came = [(k, v) for k, v in definitions.FROM.items() if k in have and k != "benchmark"]     # a benchmark's own is an origin
-    return {"protocol": [(x, x) for x in dict.fromkeys(e["protocol"] for e in entries)],
+    return {"protocol": [(x, x) for x in standard_recipe.PROTOCOLS if any(x in e["protocol"] for e in entries)],
             "proves": [(p, spec.get("label") or p) for p, spec in ports.PORTS.items() if p in proven],
             **({"from": came} if len(came) > 1 else {}), "runs_on": runs_on,
             **({"origin": [(k, v) for k, v in ORIGINS.items() if k in origins]} if len(origins) > 1 else {})}
@@ -107,14 +107,14 @@ def _card(kind: str, e: dict, versions=()) -> dict:
         computer = any(p.startswith("agent.computer/") for b in definitions.load("benchmark")[0]
                        if b["key"] == d["benchmark"] for p in b.get("needs") or [])
         return {"href": url_for("benchmark_page", key=d["benchmark"]), "id": d["_ref"].replace(":", "-"),
-                "search": " ".join([d["label"], d["key"], d["benchmark_label"], e["protocol"], d.get("summary", "")]),
+                "search": " ".join([d["label"], d["key"], d["benchmark_label"], *e["protocol"], d.get("summary", "")]),
                 "protocol": e["protocol"], "origin": origin_tags(d), "icon": agent_mark_url(d["key"]), "title": d["label"], "summary": d.get("summary"),
                 "from": {"text": d["benchmark_label"], "value": "benchmark"}, "benchmark": benchmark_agent_label(d),
                 "uses": "Computer use" if computer else None, "models": ", ".join(d.get("models") or []),
                 "runs_on": _runs_on(e), "unless": {"origin": "runs_on"}, "hide": ["ports", "runs", "version_control"]}
     version_control = Markup(render_template("agents/_version.html", d=d, versions=versions))
     return {"href": url_for("agent_page" if kind == "agent" else "feature_page", key=d["key"], **({"v": d["_version"]} if len(versions) > 1 else {})), "id": d["key"],
-            "search": " ".join([d["label"], d["key"], d.get("kind", ""), e["protocol"], d.get("summary", "")]),
+            "search": " ".join([d["label"], d["key"], d.get("kind", ""), *e["protocol"], d.get("summary", "")]),
             "kind": d.get("kind") if kind == "module" else None, "protocol": e["protocol"],
             "origin": origin_tags(d) if kind == "agent" else None,
             "example": {"text": "example", "title": "Nullius's own, to read or copy - not an agent to compare"} if d.get("example") else None,
@@ -122,26 +122,27 @@ def _card(kind: str, e: dict, versions=()) -> dict:
             "icon": agent_mark_url(d["key"]) if kind == "agent" else module_mark_url(d["key"]), "title": d["label"],
             "summary": d.get("summary"), "from": {"text": definitions.FROM[d["from"]], "value": d["from"]} if d.get("from") else None,
             "proves": [{"text": p["label"], "value": p["port"]} for p in e["ports"] if p["state"] == "proven"],
-            "ports": "{}/{}".format(sum(p["state"] == "proven" for p in e["ports"]), len(e["ports"])),
+            "ports": "{}/{}".format(sum(p["state"] == "proven" for p in e["ports"]), sum(p["state"] in standard_recipe.KIT_STATES for p in e["ports"])),
             "runs": "{}/{}".format(sum(not f["why"] for f in e["fits"]), len(e["fits"])), "runs_on": _runs_on(e)}
 
 
 def _entry(kind: str, key: str):
-    every = standard_recipe.entries(kind, every=True)["entries"]
+    way = request.args.get("way") if request.args.get("way") in definitions.WAYS else None     # an agent with ACP and a CLI: the one shown
+    every = standard_recipe.entries(kind, every=True, way=way or "acp")["entries"]      # each side of its switch: that way's fits
     mine = [x for x in every if x["d"]["key"] == key]
     v = request.args.get("v")
-    e = next((x for x in mine if x["d"]["_version"] == v), None) if v else \
+    e = next((x for x in mine if v in (x["d"]["_version"], *(x["d"].get("was") or []))), None) if v else \
         next((x for x in mine if x["d"]["_version"] == x["d"]["_default"]), None)
     if e is None:
         abort(404)
     versions = [{"v": x["d"]["_version"], "origin": definitions.origin_of(x["d"]) if kind == "agent" else "", "default": x["d"]["_version"] == x["d"]["_default"], "current": x is e,
-                 "proven": sum(1 for r in x["ports"] if r["state"] == "proven"), "ports": len(x["ports"])} for x in mine]
+                 "proven": sum(1 for r in x["ports"] if r["state"] == "proven"), "ports": sum(r["state"] in standard_recipe.KIT_STATES for r in x["ports"])} for x in mine]
     # Prove its ports offers the providers set here that serve what it speaks: its command refuses the rest
     apis = (e["d"].get("model") or {}).get("apis") or ["chat"]
     return render_template("agents/entry.html", kind=kind, e=e, origin=definitions.origin_of(e["d"]), versions=versions if len(mine) > 1 else [],
                            restore_bundle=storage.can_restore(definitions.KINDS[kind]["dir"], key, definitions.CATALOGUE),
                            title=definitions.title(e["d"]), providers=[(p, providers.label(p)) for p in providers.available(os.environ, apis)],
-                           fit=[providers.label(p) for p in providers.offered(apis)],
+                           fit=[providers.label(p) for p in providers.offered(apis)], way=e["d"].get("_way") or "acp",
                            local=shared._local_client(), csrf=shared._csrf_token())
 
 
@@ -173,20 +174,21 @@ def _check(kind: str, key: str):
     shared._require_csrf()
     if not shared._local_client():
         abort(403, description="Checks are started from a browser on the application host only.")
-    version = request.form.get("version", "")
-    back = url_for("agent_page" if kind == "agent" else "feature_page", key=key, **({"v": version} if version else {}))
+    version, way = request.form.get("version", ""), request.form.get("way", "")
+    back = url_for("agent_page" if kind == "agent" else "feature_page", key=key, **({"v": version} if version else {}),
+                   **({"way": way} if way == "cli" else {}))
     provider, endpoint = providers.split(request.form.get("provider", ""))
     backend = definitions.names.backend(request.form.get("backend", "local"))
     stamp = time.strftime(conform.STAMP)
     got = standard_recipe.conformance(kind, f"{key}@{version}" if version else key, model=request.form.get("model", "").strip(), provider=provider,
-                                      unsandboxed=request.form.get("unsandboxed") == "yes", stamp=stamp, backend=backend)
+                                      unsandboxed=request.form.get("unsandboxed") == "yes", stamp=stamp, backend=backend, way=way)
     problem = " ".join(got["errors"]) or execute.provider_problem(provider, endpoint)
     if not problem and backend == "container":
         problem = execute.docker_problem()
     if problem:
         flash(problem, "error")
         return redirect(back)
-    word = f"{key}-{version}" if version else key
+    word = (f"{key}-{version}" if version else key) + ("-cli" if way == "cli" else "")
     plan = execution.Plan(name=f"check-{word}-{time.strftime('%m%d-%H%M%S')}", script=got["script"], runner=standard_recipe.HARNESS, docker=backend == "container",
                           **execute.credentials_for(provider, endpoint), model=request.form.get("model", "").strip(), jobs=got["jobs"],
                           parts=[{"id": word, "label": got["label"] + "'s kits", "script": got["script"]}])

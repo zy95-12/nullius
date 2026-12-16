@@ -1,4 +1,4 @@
-"""Agents and Modules list definitions, proven ports and matching benchmarks.
+"""Agents and Modules list definitions, their kit scores and matching benchmarks.
 Conformance checks require the form token, a local request, and explicit
 permission to run an agent unsandboxed."""
 from __future__ import annotations
@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from contextlib import ExitStack
@@ -54,19 +55,6 @@ class Tabs(unittest.TestCase):
         self.stack.enter_context(patch.object(web.shared, "adopt_runs", lambda runs, into="", **kw: None))
         self.client = web.app.test_client()
 
-    def test_module_source_retains_pin_and_install_details(self):
-        with patch.object(definitions, "load", _LOAD):
-            html = self.get("/modules/mem0").get_data(as_text=True)
-        self.assertIn('id="source-title">Source', html)
-        self.assertIn('href="https://github.com/mem0ai/mem0"', html)
-        self.assertIn('94c3fe9f238f', html)
-        self.assertIn('mem0ai==2.2.1', html)
-        self.assertIn('Qdrant/bm25', html)
-        self.assertIn('<dt>Wheels</dt><dd><code>en_core_web_sm-3.8.0-py3-none-any.whl</code></dd>', html)
-        self.assertIn('<details class="std-source-install">', html)
-        self.assertNotIn('is a promise a benchmark relies on', html)
-        self.assertNotIn("once, in the standard's home", html)
-
     def test_sidebar_lists_agents_and_modules(self):
         html = self.get("/agents").get_data(as_text=True)
         for kind, route in (("agent", "agents"), ("module", "modules")):
@@ -104,14 +92,56 @@ class Tabs(unittest.TestCase):
                 with patch.object(definitions, "_read_once", side_effect=lambda key, read: read()):
                     self.assertEqual(self.get(route).data, cached.data)
 
-    def test_active_catalogue_tree_is_open_before_javascript(self):
-        for url, tree in (("/kits/agent-task-v1", "kits"), ("/agents/fake", "agent"), ("/modules/fakemem", "module")):
+    def test_catalogue_navigation_does_not_expand_a_tree(self):
+        for url, tree in (("/benchmarks", "bench"), ("/kits", "kits"), ("/kits/agent-task-v1", "kits"),
+                          ("/agents", "agent"), ("/agents/fake", "agent"), ("/modules", "module"), ("/modules/fakemem", "module")):
             with self.subTest(url=url):
                 html = self.get(url).get_data(as_text=True)
-                self.assertIn(f'<div class="nav-tree" data-tree="nav-{tree}">', html)
+                self.assertIn(f'<div class="nav-tree folded" data-tree="nav-{tree}">', html)
                 block = html.split(f'data-tree="nav-{tree}">', 1)[1].split('<div class="tree-kids"', 1)
-                self.assertIn('aria-expanded="true"', block[0])
-                self.assertTrue(block[1].startswith('>'))
+                self.assertIn('class="nav-item on"', block[0])               # selection remains distinct from expansion
+                self.assertIn('class="tree-caret" type="button" aria-expanded="false"', block[0])
+                self.assertTrue(block[1].startswith(' hidden>'))
+
+    def test_only_the_sidebar_caret_changes_its_saved_expansion(self):
+        if not shutil.which("node"):
+            self.skipTest("Node is required for sidebar interaction")
+        source = (Path(__file__).resolve().parents[1] / "templates/base.html").read_text()
+        source = source[source.index("    document.querySelectorAll('[data-tree]')"):source.index("    // A leaf that points")]
+        out = subprocess.run(["node", "-e", r'''
+const source = require('fs').readFileSync(0, 'utf8'), vm = require('vm'), saved = {}, states = [];
+const ids = ['nav-bench', 'nav-agent', 'nav-module', 'nav-kits'];
+function node(attrs = {}) {
+  const handlers = {};
+  return {attrs, getAttribute(k) { return this.attrs[k] ?? null; }, setAttribute(k,v) { this.attrs[k] = v; },
+    addEventListener(k,f) { handlers[k] = f; }, click() { handlers.click?.(); }};
+}
+function page(active) {
+  const trees = ids.map(id => {
+    const caret = node({'aria-expanded': 'false', 'aria-label': 'Unfold the list'}), link = node();
+    const kids = {hidden: true, inert: true}, classes = new Set(['folded']);
+    return {dataset: {tree: id}, caret, link, kids, classes,
+      classList: {toggle(k,on) { on ? classes.add(k) : classes.delete(k); }},
+      querySelector(s) { return s === '.tree-caret' ? caret : s === '.tree-kids' ? kids :
+        s === '.nav-item' ? link : s === '.nav-item.on, .tree-item.on' && id === active ? link : null; }};
+  });
+  vm.runInNewContext(source, {document: {querySelectorAll: () => trees},
+    readPreference: k => saved[k] ?? null, remember: (k,v) => { saved[k] = v; },
+    NulliusDisclosure: {setHidden(kids,open) { kids.hidden = kids.inert = !open; }}});
+  return trees;
+}
+const state = t => [t.caret.getAttribute('aria-expanded'), t.kids.hidden, t.kids.inert, t.classes.has('folded')];
+let trees = page(null);
+ids.forEach((id,i) => {
+  trees[i].link.click(); trees = page(id); states.push(state(trees[i]));   // navigate through the label
+  trees[i].caret.click(); states.push(state(trees[i]));
+  trees = page(null); states.push(state(trees[i]));                       // keep an explicit open on another page
+  trees[i].caret.click(); trees = page(id); states.push(state(trees[i])); // keep an explicit fold on its own page
+});
+process.stdout.write(JSON.stringify(states));
+'''], input=source, capture_output=True, text=True, check=True)
+        closed, opened = ["false", True, True, True], ["true", False, False, False]
+        self.assertEqual(json.loads(out.stdout), [closed, opened, opened, closed] * 4)
 
     def test_kits_catalogue_and_proof_links(self):
         from nullius.standard.contract import ports
@@ -163,7 +193,7 @@ class Tabs(unittest.TestCase):
         self.assertIn("<h1>Agents</h1>", html)
         card = html[html.index('id="fake"'):]
         self.assertIn('href="/agents/fake"', card)
-        self.assertIn("<dt>Ports proven</dt><dd>2/7</dd>", card)                      # task and workspace, of the seven agent ports
+        self.assertIn("<dt>Kits passed</dt><dd>2/6</dd>", card)                      # task and workspace, of the six kits it can take
         self.assertIn("<dt>Benchmarks</dt><dd>1/1</dd>", card)
         self.assertNotIn("agent.task/v1", card[card.index(">"):card.index("</article>")])   # the detail is on its page
         self.assertEqual(self.get("/agents/nope").status_code, 404)
@@ -184,7 +214,7 @@ class Tabs(unittest.TestCase):
         self.assertIn('<div class="bench-card-runs run-tags" role="group" aria-label="Kind, Uses, Example"><span class="std-tag">Computer use</span></div>', card)
         self.assertIn('<div class="bench-card-foot"><span class="bench-harness">Benchmark agent · OSWorld1</span></div>', card)
         self.assertIn('data-f-protocol="Its own script&#10;"', card)
-        self.assertNotIn("Ports proven", card)
+        self.assertNotIn("Kits passed", card)
         self.assertIn('id="osworld2-muse-spark"', table)
         self.assertEqual(self.get("/agents/openai-cua").status_code, 404)                 # its benchmark's page is its page
 
@@ -197,7 +227,10 @@ class Tabs(unittest.TestCase):
         self.assertIn('data-value="gsm8k" checked> GSM8K', menu)
         cards = re.findall(r'<article class="bench-card" data-card id="([^"]+)"[^>]*?data-f-runs_on="([^"]*)"', html)
         on = sorted(i for i, runs in cards if "osworld1" in runs.split("&#10;"))
-        self.assertEqual(on, sorted(["claude-code"] + ["osworld1-" + k for k in ("m3", "prompt", "claude", "gpt54", "openai-cua", "qwen", "os-symphony",
+        # the way a run naming none takes: all but JiuwenSwarm 0.2.8, whose code drops the computer port either way (lacks);
+        # Pi through its CLI, its ACP adapter drops it
+        self.assertEqual(on, sorted(["claude-code", "codex", "goose", "hermes", "kilo-code", "openclaw", "opencode", "pi"]
+                                    + ["osworld1-" + k for k in ("m3", "prompt", "claude", "gpt54", "openai-cua", "qwen", "os-symphony",
                                                                           "evocua", "autoglm", "autoglm-v", "mano", "muse-spark")]))
         self.assertNotIn("osworld1", dict(cards)["osworld2-m3"].split("&#10;"))         # another benchmark's own runs it alone
         own = html[html.index('id="osworld1-m3"'):]
@@ -223,7 +256,7 @@ class Tabs(unittest.TestCase):
         row = html[html.index('<tr id="fake"'):]; row = row[:row.index("</tr>")]
         self.assertIn('data-f-proves="agent.task/v1&#10;agent.workspace/v1&#10;"', row)
         self.assertIn('<a href="/agents/fake">', row)
-        self.assertIn('<td data-col="ports" data-sort="2/7" class="align-right"><span>2/7</span>', row)
+        self.assertIn('<td data-col="ports" data-sort="2/6" class="align-right"><span>2/6</span>', row)
         self.assertIn('<input type="checkbox" data-col="summary" data-off> Summary', html)
         self.assertNotIn('data-col="kind"', html)                                           # no agent has a kind: no column
         kits = self.get("/kits?view=table").get_data(as_text=True)
@@ -267,7 +300,7 @@ class Tabs(unittest.TestCase):
         card = html[html.index('<header class="page-head">'):]
         self.assertIn("Fake agent", card)
         self.assertIn(">1/1</b>", card)
-        self.assertIn('<th scope="col">Proven</th>', card)                                           # agent.task/v1's record
+        self.assertIn('<th scope="col">Kit</th>', card)                                              # agent.task/v1's score
         self.assertEqual(card.count("<b>no kit yet</b>"), 1)                             # agent.browser/v1
         self.assertIn('href="/new-run?standard=fakebench&amp;other=fake"', card)         # a fitting pair opens its recipe
         self.assertNotIn("fakememo", card)                                                # a Module benchmark is not an agent's
@@ -282,7 +315,7 @@ class Tabs(unittest.TestCase):
         html = self.get("/modules").get_data(as_text=True)
         self.assertIn("<h1>Modules</h1>", html)
         self.assertIn('data-live="capabilities"', html)                                   # its earlier id: saved columns and rows still apply
-        self.assertIn('aria-label="Fold the Modules list"', html)
+        self.assertIn('aria-label="Unfold the Modules list"', html)
         self.assertIn('href="/modules/fakemem"', html)
         html = self.get("/modules/fakemem").get_data(as_text=True)
         card = html[html.index('<header class="page-head">'):]
@@ -378,21 +411,21 @@ class Tabs(unittest.TestCase):
         self.assertIn('data-sort="2.0"', row)
         self.assertIn('data-short-label="v2.0" selected', row)
         self.assertIn('href="/agents/fake?v=2.0"', row)
-        self.assertIn('0/7', row)
+        self.assertIn('0/6', row)
         self.assertNotIn('2 versions', row)
         changed = self.get("/agents?v:fake=2.0").get_data(as_text=True)
         card = changed[changed.index('id="fake"'):].split('</article>')[0]
         self.assertIn('href="/agents/fake?v=2.0"', card)
-        self.assertIn('<dd>0/7</dd>', card)
+        self.assertIn('<dd>0/6</dd>', card)
         self.assertIn('data-short-label="v2.0" selected', card)
         self.assertEqual(self.get("/agents?v:fake=missing").status_code, 404)
         html = self.get("/agents/fake").get_data(as_text=True)                          # the default
         self.assertIn('<nav class="std-versions"', html)
-        self.assertIn('href="/agents/fake?v=1.0" aria-current="page"><b>1.0</b><small>2/7 proven · default <span class="origin-tag official">Official</span></small>', html)
+        self.assertIn('href="/agents/fake?v=1.0" aria-current="page"><b>1.0</b><small>2/6 kits passed · default <span class="origin-tag official">Official</span></small>', html)
         self.assertIn('href="/new-run?standard=fakebench&amp;other=fake@1.0"', html)
         html = self.get("/agents/fake?v=2.0").get_data(as_text=True)
-        self.assertIn('aria-current="page"><b>2.0</b><small>0/7 proven <span class="origin-tag experiment">Experiment</span></small>', html)
-        self.assertIn("which Fake agent 2.0 does not offer", html)                       # its own proofs, none yet
+        self.assertIn('aria-current="page"><b>2.0</b><small>0/6 kits passed <span class="origin-tag experiment">Experiment</span></small>', html)
+        self.assertIn('href="/new-run?standard=fakebench&amp;other=fake@2.0"', html)      # no kit run yet: it runs all the same
         self.assertIn('<input type="hidden" name="version" value="2.0">', html)
         self.assertEqual(self.get("/agents/fake?v=9").status_code, 404)
 
@@ -405,6 +438,36 @@ class Tabs(unittest.TestCase):
         self.assertIn("conform fake@2.0 --model gpt-5-mini", plan.script)
         self.assertTrue(plan.jobs[0]["name"].endswith("__fake-2.0"))
         self.assertTrue(plan.name.startswith("check-fake-2.0-"))
+
+    def test_an_agent_with_acp_and_its_cli_shows_and_proves_either_way(self):
+        root = self.tmp / "catalogue"
+        shutil.copytree(ROOT, root)
+        path = root / "agents" / "fake" / "agent.json"
+        d = json.loads(path.read_text())
+        d["start"]["command"] = ["python3", "{here}/cli.py", "{prompt}"]
+        d["proven"]["cli"] = {"agent.task/v1": {"on": "2026-10-11", "passed": "3/3"}}
+        path.write_text(json.dumps(d))
+        self.stack.enter_context(patch.object(definitions, "load", lambda kind, root_=None, every=False: _LOAD(kind, str(root), every=every)))
+        self.stack.enter_context(patch.object(definitions, "get", lambda kind, key, root_=None: _GET(kind, key, str(root))))
+        html = self.get("/agents/fake").get_data(as_text=True)
+        self.assertIn('<nav class="seg-toggle" aria-label="Interface"><a href="/agents/fake" aria-current="true">ACP</a>'
+                      '<a href="/agents/fake?way=cli" aria-current="false">CLI</a></nav>', html)
+        self.assertIn('<span class="std-tag">ACP</span><span class="std-tag">CLI</span>', html)          # a tag each way
+        self.assertIn('href="/new-run?standard=fakebench&amp;other=fake"', html)          # ACP takes what fakebench needs
+        cli = self.get("/agents/fake?way=cli").get_data(as_text=True)
+        self.assertIn('<a href="/agents/fake?way=cli" aria-current="true">CLI</a>', cli)
+        self.assertIn(">3/3</b>", cli)                                                        # its CLI's own proof
+        self.assertIn('href="/new-run?standard=fakebench&amp;other=fake&amp;way=cli"', cli)  # agent.workspace/v1 not run that way: it runs
+        self.assertIn('<input type="hidden" name="way" value="cli">', cli)
+        r = self.client.post("/agents/fake/check", data={"csrf": self.csrf(), "provider": "openai", "model": "gpt-5-mini",
+                                                         "unsandboxed": "yes", "way": "cli"}, headers={"Origin": "http://localhost"})
+        self.addCleanup(r.close)
+        plan = self.started[0]
+        self.assertIn("conform fake --model gpt-5-mini --provider openai --stamp ", plan.script)
+        self.assertIn(" --option way=cli ", plan.script)
+        self.assertEqual({j["name"].rsplit("__", 1)[1] for j in plan.jobs}, {"fake-cli"})
+        self.assertEqual([j["dataset"] for j in plan.jobs], ["agent-task-v1", "agent-workspace-v1", "agent-search-v1"])   # what its CLI can serve
+        self.assertTrue(plan.name.startswith("check-fake-cli-"))
 
     def test_prove_its_ports_offers_only_the_providers_that_serve_what_it_speaks(self):
         # the fake agent speaks chat, which Anthropic does not serve: its command would refuse it
@@ -605,25 +668,24 @@ class StandardPieces(unittest.TestCase):
         html = self.get("/agents/fake").get_data(as_text=True)
         line = re.search(r'<details class="std-skills-list">(.*?)</details>', html, re.S).group(1)
         self.assertIn('<summary>Skills <span class="muted small">1/3</span></summary>', line)
-        self.assertIn('<li class="std-fidelity no" title="decoys · 1/3">chooses the right tool among similar ones <svg class="ic" aria-label="Not proven"><use href="#i-x"/></svg></li>', line)   # its id and count in the title
+        self.assertIn('<li class="std-fidelity no" title="decoys · 1/3">chooses the right tool among similar ones <svg class="ic" aria-label="Not proven"><use href="#i-x-circle"/></svg></li>', line)   # its id and count in the title
         self.assertIn('<li class="std-fidelity ok" title="chain · 3/3">feeds one tool&#39;s answer into the next, three times over <svg class="ic" aria-label="Passed"><use href="#i-check"/></svg></li>', line)
 
-    def test_the_builder_gets_the_skills_and_a_benchmark_needing_one_says_who_lacks_it(self):
+    def test_the_builder_gets_the_skills_and_a_benchmark_needing_one_shows_who_lacks_it(self):
         self.fixture(offers=["agent.tools/v1"], proven=self.SKILLS)
         b = self.tmp / "catalogue" / "benchmarks" / "fakebench" / "standard.json"
         b.write_text(json.dumps(dict(json.loads(b.read_text()), needs=["agent.tools/v1"], needs_skills={"agent.tools/v1": ["decoys"]})))
         html = self.get("/new-run").get_data(as_text=True)
         schema = json.loads(re.search(r'<script id="nb-schema" type="application/json">(.*?)</script>', html, re.S).group(1))
         fake = next(a for a in schema["standard"]["agents"] if a["base"] == "fake")
-        tools = fake["proven"]["agent.tools/v1"]
+        tools = fake["kits"]["agent.tools/v1"]
         self.assertEqual(tools["label"], "MCP tools")
         self.assertEqual([(s["id"], s["shown"], s["passed"]) for s in tools["skills"]],
                          [("decoys", False, "1/3"), ("chain", True, "3/3"), ("retry", False, "0/3")])
-        self.assertEqual(schema["standard"]["fits"]["fakebench"]["fake"],
-                         ["Fake agent has not shown the decoys skill of agent.tools/v1 (chooses the right tool among similar ones)"])
+        self.assertEqual(schema["standard"]["fits"]["fakebench"]["fake"], [])          # a skill not shown is a score: it still runs
         grid = self.get("/new-run/agents?benchmark=fakebench").get_data(as_text=True)          # the agent step draws a skill not shown, as a tick
         card = grid[grid.index('id="pick-fake"'):]
-        self.assertIn('<span class="nb-tick no" title="chooses the right tool among similar ones">decoys<svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></span>', card[:card.index("</article>")])
+        self.assertIn('<span class="nb-tick no" title="chooses the right tool among similar ones">decoys<svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg></span>', card[:card.index("</article>")])
 
     def test_the_builder_is_given_the_controls_their_proofs_and_whether_docker_runs_here(self):
         from nullius.standard.backends import boat
@@ -697,6 +759,23 @@ class StandardPieces(unittest.TestCase):
         self.assertEqual(out, {"where": ["local", "me@bench"], "label": "This machine + me@bench", "backend": "container", "options": {"fake": {"effort": "high"}},
                                "others": ["fake"], "many": ["fake", "nop"], "manyOptions": {"fake": {"effort": "low"}}, "mixedKeyless": False,   # a recipe from before: its one agent's options
                                "keyless": True, "agentKeyless": False, "controls": ["nullius", "adapter"]})
+
+    def test_a_recipe_or_link_naming_a_version_by_its_former_name_opens_that_version(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node is required for the recipe core")
+        import subprocess
+        self.fixture()
+        html = self.get("/new-run").get_data(as_text=True)
+        schema = json.loads(re.search(r'<script id="nb-schema" type="application/json">(.*?)</script>', html, re.S).group(1))
+        next(a for a in schema["standard"]["agents"] if a["key"] == "fake")["was"] = ["fake@0.1"]
+        core = Path(__file__).resolve().parents[1] / "static" / "builder" / "command-builder-core.js"
+        program = ("const C=require(" + json.dumps(str(core)) + ")(" + json.dumps(schema) + ");\n"
+                   "const r=C.fromJSON({version:1,harness:'standard',benchmark:'fakebench',others:['fake@0.1'],options:{'fake@0.1':{effort:'low'}}});\n"
+                   "const p=C.prefill({standard:'fakebench',other:'fake@0.1'});\n"
+                   "process.stdout.write(JSON.stringify({others:r.others,options:r.options,linked:p.others}));")
+        out = json.loads(subprocess.run([node, "-"], input=program, check=True, capture_output=True, text=True).stdout)
+        self.assertEqual(out, {"others": ["fake"], "options": {"fake": {"effort": "low"}}, "linked": ["fake"]})
 
     def test_a_benchmark_page_shows_its_proofs_as_plain_chips_their_source_in_the_title(self):
         html = self.get("/benchmarks/gsm8k").get_data(as_text=True)

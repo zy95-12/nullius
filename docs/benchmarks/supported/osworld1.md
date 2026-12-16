@@ -12,7 +12,7 @@ Open-ended tasks on a real Ubuntu desktop and its applications, each in a VM of 
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>368</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2404.07972">OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments</a>, arXiv · 2024</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>computer/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>computer/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -31,8 +31,8 @@ Open-ended tasks on a real Ubuntu desktop and its applications, each in a VM of 
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `osworld1@desktop-env-v1.0.3` (default) | Original · its own agents · Like the paper or Any of your choice | `agent`, `max_steps`, `pause`, `thinking`, `vm_provider` |
-| `osworld1@044bc33` | Original · its own agents · Like the paper or Any of your choice | `agent`, `max_steps`, `pause`, `thinking`, `vm_provider` |
+| `osworld1@desktop-env-v1.0.3` (default) | its own agents · Like the paper or Any of your choice | `agent`, `max_steps`, `pause`, `thinking`, `vm_provider` |
+| `osworld1@044bc33` | its own agents · Like the paper or Any of your choice | `agent`, `max_steps`, `pause`, `thinking`, `vm_provider` |
 
 - `key@version`: a revision of the definition and driver; a recipe pins one, the builder offers the default.
 

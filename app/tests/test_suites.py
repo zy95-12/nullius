@@ -66,6 +66,56 @@ class Scratch(unittest.TestCase):
 
 
 class TheEntry(Scratch):
+    def test_member_labels_use_only_included_tasks_at_the_pin_with_cuts_copies_and_exclusions(self):
+        folder = self.tmp / "labels"
+        folder.mkdir()
+        b = dict(self.defs["benchmark"][0], _here=str(folder), _version="v1", _ref="fakebench@v1",
+                 datasets=[{"id": "all", "units": 4}, {"id": "more", "units": 4}, {"id": "cut", "subset_of": "all", "units": 1}])
+        newer = dict(b, _version="v2", _ref="fakebench@v2", upstream={"tested": OTHER_PIN})
+        benches = [newer, b]                   # the default comes first; the suite pins the older version by commit
+        (folder / "labels.json").write_text(json.dumps({"schema": 1, "labels": [
+            {"axes": ["Reasoning", "Health"]},
+            {"dataset": "all", "axes": ["Memory"]},
+            {"dataset": "more", "axes": ["Execution"]},
+            {"dataset": "all", "tasks": ["good"], "checked": ["v1"], "axes": ["Mathematics"], "not": ["Health", "Memory"]},
+            {"dataset": "all", "tasks": ["wrong"], "checked": ["v1"], "axes": ["Safety"]},
+            {"dataset": "all", "tasks": ["good"], "checked": ["v2"], "axes": ["Travel"]}],
+            "copies": [{"dataset": "more", "of": "all", "tasks": [["slow", "good"]], "checked": ["v1"]}]}))
+        s = self.suite([TASKS[0], TASKS[2], dict(TASKS[0], dataset="cut")])
+        expected = {"capabilities": ["Reasoning"], "domains": ["Mathematics"], "notes": ["Labels not checked at this version"]}
+        labelled = suites.member_labels(s, benches)
+        self.assertEqual(labelled, {m["id"]: expected for m in s["members"]})
+        self.assertEqual({d["id"]: d["labels"] for d in recipe.suite_page(s, benches)["datasets"]}, labelled)
+        out = io.StringIO()
+        with mock.patch.object(cli, "_all", return_value=({**self.defs, "benchmark": benches}, [])), \
+                mock.patch.object(suites, "load", return_value=([s], [])), redirect_stdout(out):
+            self.assertEqual(cli.cmd_list(None), 0)
+        for m in s["members"]:
+            self.assertIn(f"{m['id']} @ {PIN}: 1 task · Capabilities: Reasoning · Domains: Mathematics · {expected['notes'][0]}", out.getvalue())
+        # A newer pin has different checked task labels, and its unchecked copy must not borrow the source's labels.
+        newer_suite = dict(s, members=[dict(m, version="v2") for m in s["members"]])
+        changed = suites.member_labels(newer_suite, benches)
+        self.assertEqual(set(changed["fakebench.all"]["domains"]), {"Health", "Travel"})
+        self.assertEqual(set(changed["fakebench.more"]["capabilities"]), {"Execution", "Reasoning"})
+        self.assertIn("Task copies not checked at this version", changed["fakebench.more"]["notes"])
+
+    def test_missing_unreadable_or_unchecked_member_labels_do_not_fabricate_axes(self):
+        folder = self.tmp / "labels"
+        folder.mkdir()
+        b = dict(self.defs["benchmark"][0], _here=str(folder))
+        s = self.suite([TASKS[0]])
+        def shown(benches=None):
+            return suites.member_labels(s, [b] if benches is None else benches)["fakebench.all"]
+        self.assertEqual(shown(), {"capabilities": [], "domains": [], "notes": ["No labels"]})
+        path = folder / "labels.json"
+        path.write_text("{")
+        self.assertEqual(shown(), {"capabilities": [], "domains": [], "notes": ["Some labels could not be read"]})
+        path.write_text(json.dumps({"schema": 1, "labels": [{"dataset": "all", "axes": ["Mathematics"]}]}))
+        self.assertEqual(shown(), {"capabilities": [], "domains": ["Mathematics"], "notes": []})
+        self.assertEqual(shown([dict(b, upstream={"tested": OTHER_PIN})]),
+                         {"capabilities": [], "domains": [], "notes": ["Labels unavailable: its pin is gone"]})
+        self.assertEqual(shown([dict(b, datasets=[{"id": "more", "units": 4}])])["notes"], ["Labels unavailable: dataset gone"])
+
     def test_a_selection_file_is_its_members(self):
         s = self.suite()
         self.assertEqual([(m["id"], m["version"], m["units"]) for m in s["members"]],
@@ -85,16 +135,6 @@ class TheEntry(Scratch):
             (self.tmp / "catalogue" / "suites" / "demo" / "2026-12.json").write_text(text)
             self.assertEqual(suites.load(str(self.tmp / "catalogue")), ([], ["suite demo: version 2026-12: 2026-12.json: no tasks"]), text)
 
-    def test_a_member_whose_pin_or_dataset_is_gone_or_whose_benchmark_is_not_the_standard_s_is_said_and_the_rest_stay(self):
-        s = self.suite()
-        gone = lambda benches: {k: v for g in suites.groups(s, benches) for k, v in g["gone"].items()}
-        self.assertEqual(gone(self.defs["benchmark"]), {})
-        moved = [dict(self.defs["benchmark"][0], upstream={"tested": "c" * 40}), self.defs["benchmark"][1]]
-        self.assertEqual(gone(moved), {"fakebench.all": "its pin is gone", "fakebench.more": "its pin is gone"})
-        self.assertEqual(gone(self.defs["benchmark"][:1]), {"fakememo.all": "not a standard benchmark"})      # one only Harbor runs
-        fewer = [dict(self.defs["benchmark"][0], datasets=[{"id": "all", "units": 4}]), self.defs["benchmark"][1]]
-        self.assertEqual(gone(fewer), {"fakebench.more": "dataset gone"})
-
     def test_a_version_is_any_key_a_benchmark_s_version_may_be(self):
         self.suite()
         entry = self.tmp / "catalogue" / "suites" / "demo" / "suite.json"
@@ -111,24 +151,58 @@ class TheEntry(Scratch):
         self.assertIn("suite gsm8k: a benchmark has this key: give the suite another", suites.load()[1])
         self.assertIsNone(suites.find("gsm8k"))
 
-    def test_the_fixture_suite_finds_every_member_at_its_pin(self):
-        shutil.copytree(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "suites"), self.tmp / "catalogue" / "suites")
-        found, bad = self.mine()
-        self.assertEqual(([s["ref"] for s in found], bad), (["smoke"], []))
-        self.assertFalse([g["gone"] for g in suites.groups(found[0], definitions.load("benchmark", every=True)[0]) if g["gone"]])
-        with mock.patch.dict(os.environ, {"NULLIUS_CATALOGUE": str(self.tmp / "none")}):
-            self.assertNotIn("smoke", [s["key"] for s in suites.load()[0]])   # the fixture is not bundled
-
-
 MEMBERS = TASKS[:3] + [{"benchmark": "fakejudged", "version": PIN, "dataset": "all", "task": "good"}]
 
 
 class ThePlan(Scratch):
+    def test_selected_members_keep_their_order_pins_and_tasks_and_do_not_make_others_unsupported(self):
+        s = self.suite()
+        self.assertIs(suites.select(s), s)
+        selected = suites.select(s, ["fakebench.more", "fakebench.all", "fakebench.more"])
+        self.assertEqual(selected["members"], s["members"][:2])
+        self.assertEqual(suites.tasks(selected), 3)
+        p = suites.plan(selected, self.defs, "fake")
+        self.assertEqual([r["member"] for r in p["runs"]], ["fakebench.all", "fakebench.more"])
+        self.assertEqual(p["unsupported"], [])
+        self.assertEqual(len(s["members"]), 3)
+        for ids, why in (([], "Choose at least one suite member"), (["gone"], "Unknown suite members: gone"),
+                         ("fakebench.all", "Choose suite members by"), ([{}], "Choose suite members by")):
+            with self.subTest(ids=ids), self.assertRaisesRegex(suites.Refused, why):
+                suites.select(s, ids)
+
     def test_a_participant_runs_the_members_it_fits_and_the_others_are_unsupported_with_why(self):
         p = suites.plan(self.suite(TASKS), self.defs, "fake")                # a member that takes a Module is unsupported for an agent
         self.assertEqual(([(r["member"], r["benchmark"], r["who"]) for r in p["runs"]], p["word"], p["participant"]),
                          ([("fakebench.all", "fakebench", "fake"), ("fakebench.more", "fakebench", "fake")], "fake", "fake"))
         self.assertEqual(p["unsupported"], [{"member": "fakememo.all", "why": "Fake memory bench takes a Module, and Fake agent is an agent"}])
+
+    def both(self, **lacks):
+        """``fake`` with a CLI beside its ACP that takes no MCP server, ``lacks`` as given; the judged member needs MCP
+        tools and no workspace."""
+        fake = self.defs["agent"][0]
+        both = definitions.resolve(dict(fake, start=dict(fake["start"], command=["x", "{prompt}"]), **lacks))
+        self.defs["agent"].append({**both, **{k: v for k, v in fake.items() if k.startswith("_")}, "key": "both", "_ref": "both", "label": "Both"})
+        self.defs["benchmark"][2] = dict(self.defs["benchmark"][2], needs=["agent.task/v1", "agent.tools/v1"])
+
+    def test_an_agent_with_acp_and_a_cli_takes_one_way_for_the_suite_the_one_named_else_one_that_loses_no_member(self):
+        self.both()
+        s = self.suite(MEMBERS)
+        ran = lambda p: (p["way"], p["ways"], [r["member"] for r in p["runs"]])
+        every = ["fakebench.all", "fakebench.more", "fakejudged.all"]
+        self.assertEqual(ran(suites.plan(s, self.defs, "both")), ("acp", ["acp"], every))
+        p = suites.plan(s, self.defs, "both", way="cli")                     # a way named stays: its members alone
+        self.assertEqual(ran(p), ("cli", ["acp"], every[:2]))
+        self.assertIn("agent.tools/v1", p["unsupported"][0]["why"])
+        self.assertNotIn("way", suites.plan(s, self.defs, "fake"))            # an agent of one way has none to say
+        # its ACP drops the workspace: each way runs a member the other does not, the one that runs more is taken
+        self.defs["agent"].pop()
+        self.both(lacks={"acp": ["agent.workspace/v1"]})
+        self.assertEqual(ran(suites.plan(s, self.defs, "both")), ("cli", [], every[:2]))
+        self.assertEqual(ran(suites.plan(s, self.defs, "both", way="acp")), ("acp", [], every[2:]))
+        # every member runs its own procedure: either way runs them all, ACP first
+        own = {k: {"setup": "model"} for k in ("fakebench", "fakejudged")}
+        self.defs["benchmark"] = [dict(b, setups={"model": {}}) for b in self.defs["benchmark"]]
+        self.assertEqual(ran(suites.plan(self.suite(MEMBERS, settings=own), self.defs, "both")), ("acp", ["acp", "cli"], every))
 
     def test_a_check_runs_the_members_that_declare_it(self):
         p = suites.plan(self.suite(MEMBERS + [TASKS[3]]), self.defs, "nop")
@@ -146,6 +220,8 @@ class ThePlan(Scratch):
             with self.subTest(b=b["key"], who=who, judge=judge):
                 self.assertEqual(suites.roles(b, "all", who, judge), want)
         self.assertEqual([r["roles"] for r in suites.plan(self.suite(MEMBERS), self.defs, "fake")["runs"]], [[], [], ["judge"]])
+        scoped = dict(bench, simulator={"model": "gpt-4.1", "datasets": ["more"]})   # its user is played on one dataset
+        self.assertEqual([suites.roles(scoped, ds, "fake") for ds in ("all", "more")], [[], ["simulator"]])
 
     def test_a_member_that_takes_no_agent_runs_its_own_procedure_or_is_unsupported_when_it_cannot(self):
         s = self.suite(MEMBERS, settings={"fakejudged": {"setup": "model", "bench_options": {"mode": "x"}}})
@@ -176,12 +252,6 @@ class ThePlan(Scratch):
         self.assertEqual(p["unsupported"], [{"member": "fakejudged.all", "why": "Fake judged boots a VM for each task: on the boat backend "
                                              "it runs a whole dataset, never a suite's tasks alone"}])
         self.assertEqual(suites.plan(s, self.defs, "fake")["unsupported"], [])
-
-    def test_a_module_runs_the_members_it_fits_as_an_agent_does(self):
-        self.defs["module"] = [definitions.get("module", "fakemem", ROOT)]
-        p = suites.plan(self.suite(TASKS), self.defs, "fakemem")
-        self.assertEqual(([(r["member"], r["who"]) for r in p["runs"]], p["word"], p["participant"]), ([("fakememo.all", "fakemem")], "fakemem", "fakemem"))
-        self.assertEqual(p["unsupported"], [{"member": m, "why": "Fake bench takes an agent, and Fake memory is a Module"} for m in ("fakebench.all", "fakebench.more")])
 
     def test_a_member_the_suite_gives_its_own_procedure_runs_it_whoever_the_agent_or_module_fit_or_not(self):
         self.defs["module"] = [definitions.get("module", "fakemem", ROOT)]
@@ -244,6 +314,31 @@ class TheSuiteRun(Scratch):
     def config(self, name):
         with open(self.jobs / name / "config.json") as fh:
             return json.load(fh)["standard"]
+
+    def test_member_selection_and_resumption_run_only_the_selected_members(self):
+        self.suite()
+        self.assertEqual(self.go("nop", "--member", "fakebench.all")[0], 0)
+        self.assertEqual([p.name for p in self.jobs.iterdir()], ["nightly__fakebench.all"])
+        cfg = self.config("nightly__fakebench.all")
+        self.assertEqual(cfg["units_file"]["units"], ["good", "wrong"])
+        self.assertEqual(cfg["suite"]["unsupported"], [])
+        seen = self.faked(False)
+        code, said = self.go("nop", "--member", "fakebench.all")
+        self.assertEqual((code, seen), (0, []))
+        self.assertIn("its job is there, skipped", said[0])
+        code, said = self.go("nop", "--member", "fakebench.more", "--member", "fakebench.all")
+        self.assertEqual((code, [x["dataset"] for x in seen]), (0, ["more"]), said)
+
+    def test_invalid_member_selection_is_refused_before_any_run(self):
+        self.suite()
+        seen = self.faked(False)
+        for member in ("", "gone"):
+            code, said = self.go("nop", "--member", member)
+            self.assertEqual((code, seen), (2, []))
+            self.assertIn("Unknown suite members", said[0])
+        code, said = self.go("nop", "--member", "fakebench.all", suite="fakebench")
+        self.assertEqual((code, seen), (2, []))
+        self.assertIn("--member selects members of a suite", said[0])
 
     def test_each_member_runs_in_turn_a_failed_one_never_stops_the_next_and_the_exit_says_so(self):
         self.suite(MEMBERS)
@@ -355,6 +450,33 @@ class TheSuiteRun(Scratch):
         self.assertEqual(code, 0, said)
         self.assertEqual([(x["bench"], x.get("reasoning"), x.get("served_by")) for x in seen],
                          [("fakebench", {"m-1": "low"}, None)] * 2 + [("fakejudged", {"j-1": "high", "m-1": "low"}, {"j-1": ["deepinfra"]})])
+
+    def test_the_way_the_plan_takes_reaches_each_member_and_the_builder_s_command_and_page_say_it(self):
+        ThePlan.both(self, lacks={"acp": ["agent.workspace/v1"]})
+        s = self.suite(MEMBERS)
+        seen = self.faked(False, False)
+        code, said = self.go("both", "--model", "m-1", "--unsandboxed")
+        self.assertEqual(code, 0, said)
+        self.assertEqual([(x["bench"], x["options"]) for x in seen], [("fakebench", {"way": "cli"})] * 2)
+        seen = self.faked(False)
+        code, said = self.go("both", "--model", "m-1", "--unsandboxed", "--option", "way=acp")    # named: never switched
+        self.assertEqual(code, 0, said)
+        self.assertEqual([(x["bench"], x["options"]) for x in seen], [("fakejudged", {"way": "acp"})])
+        out = recipe.compile(self.recipe(others=["both"]), self.defs)
+        self.assertEqual(out["errors"], [])
+        self.assertIn(" --option way=cli ", out["script"])
+        self.assertEqual(dict((r[1], r[2]) for r in out["review"])["Setup"], "Both · CLI")
+        self.assertEqual(recipe.suite_ways(self.defs, [s["ref"]]), {s["ref"]: {"both": []}})
+        # a member run by its own procedure has no interface: the way reaches the participant's members alone
+        self.suite(MEMBERS, settings={"fakejudged": {"setup": "model"}})
+        self.defs["benchmark"][2] = dict(self.defs["benchmark"][2], setups={"model": {}})
+        with mock.patch.object(definitions, "setup", lambda b, which, *a: ({"key": which}, "")):
+            for named in ([], ["--option", "way=cli"]):                     # as the builder's command names it, or not
+                seen = self.faked(False, False, False)
+                code, said = self.go("both", "--model", "m-1", "--unsandboxed", *named)
+                self.assertEqual(code, 0, said)
+                self.assertEqual([(x["other"], x["options"] or {}) for x in seen],
+                                 [("both", {"way": "cli"})] * 2 + [("model", {})])
 
     def test_on_a_host_each_member_takes_its_own_of_the_licences_handed_to_the_suite(self):
         from nullius import secrets

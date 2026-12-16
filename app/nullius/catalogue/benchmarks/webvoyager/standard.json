@@ -2,9 +2,11 @@
   "schema": "nullius.benchmark/v1",
   "key": "webvoyager",
   "label": "WebVoyager",
-  "summary": "Each task is one question on a live website: the upstream's own agent browses it in Chrome, and a judge model reads its answer and last screenshots.",
+  "summary": "Each task is one question on a live website: an agent browses it in Chrome, and a judge model reads its answer and last screenshots.",
   "family": "agent",
-  "needs": [],
+  "needs": [
+    "agent.tools/v1"
+  ],
   "upstream": {
     "repository": "https://github.com/MinorJerry/WebVoyager",
     "tested": "5a7896738c10bfb8b9edccce6bb0e0411f8ae569",
@@ -44,7 +46,10 @@
     "list_command": [
       "python3",
       "{here}/driver.py"
-    ]
+    ],
+    "participant": true,
+    "unit_end": true,
+    "task_given": true
   },
   "datasets": [
     {
@@ -81,10 +86,12 @@
     }
   },
   "limits": {
-    "score_seconds": 600
+    "score_seconds": 600,
+    "turn_seconds": 1800
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "The upstream's own agent on one task, with the settings of its run script: headless Chrome at 1024 by 768, at most 15 steps, the last 3 screenshots kept, the page's elements marked in black, seed 42. Each step it asks its model for one action: click, type, scroll, wait, go back, Google or answer.\n\nWith the accessibility tree, it reads the page as text and keeps the last tree, as the README's text-only script runs it.\n\nThe upstream's judge then reads the answer and the last 15 screenshots.",
       "reference_agent": "WebVoyager",
       "models": [
@@ -128,8 +135,19 @@
       },
       "setups": [
         "original",
-        "model"
+        "model",
+        "yours"
       ]
+    }
+  },
+  "mcp_servers": {
+    "browser": {
+      "command": [
+        "{install}/.venv/bin/python",
+        "{here}/webvoyager_agent.py",
+        "mcp"
+      ],
+      "summary": "WebVoyager's own browser loop: its observations and screenshots, with each agent action passed back unchanged."
     }
   }
 }

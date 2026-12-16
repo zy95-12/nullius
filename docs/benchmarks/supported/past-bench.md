@@ -2,7 +2,7 @@
 
 # PAST-Bench
 
-Cross-session self-evolution for personal agents: retaining preferences and constraints, reusing procedures, gathering prior context before acting, and replacing stale facts, rules and procedures. A family is an ordered sequence of episodes with matched persistence-on and persistence-off controls.
+Personal agents across sessions: keep preferences, reuse procedures, replace stale facts.
 
 <table>
 <tbody>
@@ -12,7 +12,7 @@ Cross-session self-evolution for personal agents: retaining preferences and cons
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>204</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2608.04003">PAST-Bench: Benchmarking the Foundations of Recursive Self-Improvement in Personal Agents</a>, arXiv · 2026</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>conversation/<wbr>v1</code>, <code>agent.<wbr>tools/<wbr>v1</code>, <code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>conversation/<wbr>v1</code>, <code>agent.<wbr>tools/<wbr>v1</code>, <code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -40,7 +40,7 @@ Cross-session self-evolution for personal agents: retaining preferences and cons
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `past-bench` | Original · its own agents · Like the paper or Any of your choice | `agent` |
+| `past-bench` | its own agents · Like the paper or Any of your choice | `agent` |
 
 ## Options
 

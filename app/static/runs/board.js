@@ -23,6 +23,8 @@
   const count = $('#trial-count'), clear = $('#clear-filters'), liveEl = $('#trials-live'), heading = $('#trials-heading');
   const KEYS = ['o', 'c', 's', 'f'];
   const LABEL = {}; $$('.facet[data-k="o"] .fmenu [data-o]', page).forEach(a => { LABEL[a.dataset.o] = $('span', a).textContent; });
+  const FLAG = {}; $$('.facet[data-k="f"] .fmenu [data-f]', page).forEach(a => { FLAG[a.dataset.f] = $('span:not(.pip)', a).textContent; });
+  const CAUSE = {}; $$('.facet[data-k="c"] .fmenu [data-c]', page).forEach(a => { CAUSE[a.dataset.c] = $('span', a).textContent; });
   const SL = {}; $$('[data-sl]', page).forEach(b => { SL[b.dataset.s] = b.dataset.sl; });
   const F = new Map(rows.map(r => [r, { o: r.dataset.outcome, c: r.dataset.cause, s: r.dataset.status, f: r.dataset.flags.split(' ').filter(Boolean), t: r.dataset.trial }]));
   // one predicate, both directions: a mark and a row match when every key the mark names agrees with the row
@@ -55,7 +57,7 @@
     const k = fc.dataset.k, on = !!st[k], v = $('.v', fc);
     fc.classList.toggle('set', on); $('.x', fc).hidden = !on; $('.car', fc).hidden = on; v.replaceChildren();
     if (on && k === 'o') { const i = document.createElement('i'); i.className = 'odot oc-' + st.o; v.append(i); }
-    v.append(on ? (k === 'o' ? (LABEL[st.o] || st.o) : st[k]) : 'All');
+    v.append(on ? (k === 'o' ? (LABEL[st.o] || st.o) : k === 'f' ? (FLAG[st.f] || st.f) : (CAUSE[st.c] || st.c)) : 'All');
     if (on && k === 'c' && st.s) { const x = document.createElement('span'); x.className = 'sr'; x.textContent = ' · ' + (SL[st.s] || st.s); v.append(x); }
   };
   const pressed = el => { const ks = KEYS.filter(k => k in el.dataset); return ks.length > 0 && ks.every(k => st[k] === el.dataset[k]) && (!ks.includes('c') || ks.includes('s') || !st.s); };

@@ -100,7 +100,10 @@
   },
   "simulator": {
     "model": "anthropic/claude-opus-4.6",
-    "says": "the simulated user of the multi-turn tasks: the upstream's UserAgent with the task's persona, temperature 0.7"
+    "says": "the simulated user of the multi-turn tasks: the upstream's UserAgent with the task's persona, temperature 0.7",
+    "datasets": [
+      "multi_turn"
+    ]
   },
   "score": {
     "kind": "pass",
@@ -134,6 +137,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "The upstream's own agent loop on the run's model: _run_single_task, as claw-eval batch --sandbox runs a trial, with its sandbox, simulated user, graders and judge.",
       "providers": {"openai": "", "openrouter": "", "custom": ""},
       "turn_seconds": 7200,

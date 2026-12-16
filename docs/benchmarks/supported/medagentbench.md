@@ -12,7 +12,7 @@ Clinical tasks in an electronic health record: look up patients, record vitals, 
 <tr><th>Runs on</th><td>Nullius, Harbor</td></tr>
 <tr><th>Tasks</th><td>300</td></tr>
 <tr><th>Paper</th><td><a href="https://ai.nejm.org/doi/full/10.1056/AIdbp2500144">MedAgentBench: A Virtual EHR Environment to Benchmark Medical LLM Agents</a>, NEJM AI · 2025</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>conversation/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>conversation/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -33,7 +33,7 @@ Clinical tasks in an electronic health record: look up patients, record vitals, 
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `medagentbench` | Original · MedAgentBench agent · Any of your choice | `fhir_server`, `max_round`, `max_tokens`, `temperature` |
+| `medagentbench` | MedAgentBench agent · Any of your choice | `fhir_server`, `max_round`, `max_tokens`, `temperature` |
 
 ## Options
 

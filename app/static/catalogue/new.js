@@ -54,7 +54,7 @@
     const f = logo.files[0];
     if (!f) { logoMsg.innerHTML = logoSaid; logoMsg.hidden = logoHidden; logoMsg.classList.remove('bad'); logo.classList.remove('invalid'); return true; }
     if (!/\.(png|jpe?g|svg)$/i.test(f.name)) return say(logo, logoMsg, 'A PNG, JPEG or SVG file.', true), false;
-    if (f.size > Number(logo.dataset.max)) return say(logo, logoMsg, `${Math.ceil(f.size / 1000)} KB: keep it under ${Number(logo.dataset.max) / 1000} KB (a 64 px image is plenty).`, true), false;
+    if (f.size > Number(logo.dataset.max)) return say(logo, logoMsg, `${Math.ceil(f.size / 1000)} kB: keep it under ${Number(logo.dataset.max) / 1000} kB (a 64 px image is plenty).`, true), false;
     return say(logo, logoMsg, '', false), true;
   };
   key.addEventListener('input', checkKey); logo.addEventListener('change', checkLogo);

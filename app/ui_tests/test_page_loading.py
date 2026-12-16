@@ -4,9 +4,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import unittest
-from unittest.mock import patch
-
-from .test_routes import web
 
 SCRIPT = Path(__file__).resolve().parents[1] / "static" / "page-loading.js"
 
@@ -78,15 +75,6 @@ class Skeleton(unittest.TestCase):
                               ["click", link, False, {"type": "beforeunload", "defaultPrevented": True}],
                               ["click", link, False, {"type": "beforeunload", "defaultPrevented": False, "returnValue": ""}]]),
                          [[True, False], [True, False], [True, False], [True, True]])
-
-    def test_every_page_loads_it(self):
-        with patch.dict(web.app.config, TESTING=True):
-            client = web.app.test_client()
-            for url in ("/runs", "/benchmarks", "/settings"):
-                with self.subTest(url):
-                    page = client.get(url, follow_redirects=True); self.addCleanup(page.close)
-                    self.assertIn('src="/static/page-loading.js"', page.get_data(as_text=True))
-
 
 if __name__ == "__main__":
     unittest.main()

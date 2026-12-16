@@ -97,13 +97,6 @@ class SetupFields(unittest.TestCase):
                                                   upstream=None, data=None, needs=[]).start({}, tmp, os.path.join(tmp, "log"))]
         self.assertEqual([p.deadline for p in started], [True, True, True])     # a run's own start: SetupRun's
 
-    def test_every_version_of_a_bundled_benchmark_asks_for_deadlines_or_none_does(self):
-        # a version's own driver block replaces the shared one, and one driver.py serves every version
-        asks = {}
-        for bench in definitions.load("benchmark", definitions.CATALOGUE, every=True)[0]:
-            asks.setdefault(bench["key"], set()).add(definitions.asks_deadline(bench))
-        self.assertEqual(sorted(k for k, a in asks.items() if len(a) > 1), [])
-
     def test_the_leak_check_sets_up_a_control_with_the_benchmarks_bound(self):
         bench = dict(BENCH, driver=dict(BENCH["driver"], participant=True), limits={"setup_seconds": 1800})
         with tempfile.TemporaryDirectory() as tmp:

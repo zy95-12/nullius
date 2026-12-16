@@ -111,6 +111,12 @@ class EndpointUrls(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(redact(text), text)
 
+    def test_a_key_in_a_path_or_query_is_redacted(self):
+        for text in self.REDACTED:
+            with self.subTest(text=text):
+                self.assertNotIn("sk-abcdefghijklmnopqrstuv", redact(text))
+                self.assertIn("https://gw.example.com/v1", redact(text))
+
 
 class ReferenceCorpus(unittest.TestCase):
     """Thirteen texts and what the redactor makes of each: anchoring, the

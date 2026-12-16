@@ -12,7 +12,7 @@ Tasks in generated copies of web apps (Gmail, GitLab, PayPal, Xero and others), 
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>1620</td></tr>
 <tr><th>Paper</th><td><a href="https://webarena.dev/webarena-infinity/">WebArena-Infinity: Generating Browser Environments with Verifiable Tasks at Scale</a>, shuyanzhou.com · 2026</td></tr>
-<tr><th>Needs, ports proven</th><td>nothing</td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>tools/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -46,14 +46,14 @@ Tasks in generated copies of web apps (Gmail, GitLab, PayPal, Xero and others), 
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `webarena-infinity` | Original · Browser Use · Like the paper or Any of your choice | `agent`, `browser`, `repetitions`, `use_vision` |
+| `webarena-infinity` | its own agents · Like the paper or Any of your choice | `agent`, `browser`, `repetitions`, `use_vision` |
 
 ## Options
 
 | Option | Values, default in bold | What it sets | Setups |
 |---|---|---|---|
 | `agent` | **`gemini-flash` (Browser Use with Gemini 3 Flash)**, `gpt` (Browser Use with GPT-4o), `claude` (Browser Use with Claude), `claude-cu` (Claude computer use) | Which of the upstream's agents runs, each as published with its own model, prompts and actions. | `original`, `model` |
-| `browser` | **`chromium` (Headless Chromium)** | Where the agent's browser runs. | `original`, `model` |
+| `browser` | **`chromium` (Headless Chromium)** | Where the agent's browser runs. | `original`, `model`, `yours` |
 | `repetitions` | **`1`**, `3` | The most tries per task. Only a failed task is tried again; it passes if any try passes. | `original`, `model` |
 | `use_vision` | **`off` (Off)**, `on` (On) | Whether the agent also sees screenshots of the page. | `original`, `model` |
 
@@ -81,6 +81,7 @@ Tasks in generated copies of web apps (Gmail, GitLab, PayPal, Xero and others), 
 ## Nullius limitations
 
 - The kimi and qwen agents, Kimi K2.5 and Qwen 3.5 Plus, two of the paper's three, do not run here: their addresses are fixed in the upstream's code, so Nullius cannot route their calls. Only Gemini 3 Flash's runs compare with the paper's.
+- Agents get browser-use's browser tools without its step cap, model-powered extraction or fallback agent. Scores do not compare with the paper's.
 
 ## Cite
 

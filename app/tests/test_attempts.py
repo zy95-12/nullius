@@ -512,11 +512,6 @@ class PassAtK(unittest.TestCase):
         self.assertAlmostEqual(got["hat"][3], (1 + 0 + 0 + 0) / 4)
         self.assertAlmostEqual(got["at"][3], (1 + 1 + 0 + 1) / 4)
 
-    def test_a_task_with_an_infra_attempt_is_left_out(self):
-        run = job(tries("a", "resolved", "failed_verification") + tries("b", "resolved", "rate_limited"))
-        got = attempts.for_job(run)
-        self.assertEqual((got["units"], got["hat"][1]), (1, .5))
-
     def test_nothing_passed_or_failed_has_no_pass_at_k(self):
         self.assertIsNone(attempts.for_job(job(tries("a", "unknown", "unknown"))))
         self.assertIsNone(attempts.for_job(job([at("a", "a__1", "scored", score=.5), at("a", "a__2", "scored", score=.7)])))

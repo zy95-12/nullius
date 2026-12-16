@@ -56,9 +56,9 @@ of the caller's own, in the field the request's API reads (:func:`think`).
 
 A run may also keep each call of an agent's route whole (``exchanges``):
 the request as sent, by part, and the reply as it arrived, beside the call
-record, which then numbers those calls (``n``). It is written before the
-caller has the end of its reply, and a failure to write it never changes
-nor stops that reply.
+record, which then numbers those calls (``n``). The call record is ready
+before the reply ends. A single worker saves the exchanges in call record
+order. Stop waits for those writes, as does a replay reading one back.
 
 Gemini's own API names its model in the path (``/models/<model>:<method>``)
 and streams by another method there (:func:`named`). The relay reads the model
@@ -81,13 +81,14 @@ import hashlib
 import http.client
 import json
 import os
-import uuid
+import queue
 import re
 import select
 import socket
 import threading
 import time
 import urllib.parse
+import uuid
 import weakref
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Dict, List, Optional
@@ -150,6 +151,14 @@ def _said(status: int, body: bytes, keys=()) -> str:
         m = e.get("message") if isinstance(e, dict) else str(e)
     except Exception:
         e, m = None, body[:200].decode("utf-8", "replace")
+    m = _reason(e, m)
+    # a lone surrogate (JSON's "\ud83d", a string cut inside an emoji) would fail the trial's UTF-8 files
+    return f"HTTP {status}: {m or ''}".strip()[:300].encode("utf-8", "replace").decode("utf-8")
+
+
+def _reason(e, m):
+    """``m``, the message of the error object ``e``, then the provider's own reason beneath it when ``m``
+    does not say it (OpenRouter's ``error.metadata.raw``): the message of its JSON, else its text, on one line."""
     raw = e["metadata"].get("raw") if isinstance(e, dict) and isinstance(e.get("metadata"), dict) else None
     if raw:
         try:
@@ -163,19 +172,22 @@ def _said(status: int, body: bytes, keys=()) -> str:
         why = " ".join(why.split())
         if why not in str(m or ""):
             m = f"{m}: {why}" if m else why
-    # a lone surrogate (JSON's "\ud83d", a string cut inside an emoji) would fail the trial's UTF-8 files
-    return f"HTTP {status}: {m or ''}".strip()[:300].encode("utf-8", "replace").decode("utf-8")
+    return m
 
 
 def _code(body: bytes) -> Optional[str]:
-    """An error reply's own code (OpenAI's ``code`` or ``type``, Google's ``status``), None when it gives none."""
+    """An error reply's own code (OpenAI's ``code`` or ``type``, Google's ``status``), None when it gives none.
+    Under a ``code`` that is a number, OpenRouter's status, the provider's own first: ``metadata.provider_code``,
+    else the code of the provider's reply in ``metadata.raw``."""
     try:
         e = json.loads(body).get("error")
     except Exception:
         return None
     if not isinstance(e, dict):
         return None
-    code = e.get("code") if isinstance(e.get("code"), str) else e.get("type") or e.get("status")
+    meta = e.get("metadata") if isinstance(e.get("metadata"), dict) else {}
+    own = meta.get("provider_code") if isinstance(meta.get("provider_code"), str) else _code(meta.get("raw"))
+    code = e.get("code") if isinstance(e.get("code"), str) else own or e.get("type") or e.get("status")
     return code[:80] if isinstance(code, str) and code else None
 
 
@@ -243,18 +255,14 @@ def _gemini_usage(u) -> Optional[dict]:
             "cached": _count(u.get("cachedContentTokenCount")), "reasoning": thought}
 
 
-def _gemini_chunks(body: bytes, streamed: bool) -> List[dict]:
-    """A Gemini reply's objects: a whole reply's one, a stream's each - its events' (``alt=sse``) or, without
-    them, its JSON array's."""
-    rows = [line[5:] for line in body.decode("utf-8", "replace").splitlines() if line.startswith("data:")] if streamed else [body]
-    out = []
-    for row in rows:
+def _gemini_chunks(body: bytes, events) -> List[dict]:
+    """Gemini sends objects or arrays, in events (alt=sse) or as one JSON reply."""
+    if events is None:
         try:
-            got = json.loads(row)
+            events = [(len(body), json.loads(body))]
         except ValueError:
-            continue
-        out += [g for g in (got if isinstance(got, list) else [got]) if isinstance(g, dict)]
-    return out
+            return []
+    return [ch for _, obj in events for ch in (obj if isinstance(obj, list) else [obj]) if isinstance(ch, dict)]
 
 
 def _gemini_reply(chunks: List[dict], limit: Optional[int]) -> dict:
@@ -384,25 +392,46 @@ def stream_lines(body: bytes) -> List[str]:
     return [raw.decode("utf-8", "replace") for raw in body.splitlines()]
 
 
-def read_reply(path: str, body: bytes, streamed: bool, reasoning: bool = False, whole: bool = False) -> dict:
+def _events(body: bytes):
+    """Each decoded data line and the byte offset where it finished, for timing."""
+    at = 0
+    for line in body.splitlines(keepends=True):  # cut as :func:`stream_lines` cuts them
+        at += len(line)
+        if not line.startswith(b"data:"):
+            continue
+        data = line[5:].decode("utf-8", "replace").strip()
+        if not data or data == "[DONE]":
+            continue
+        try:
+            event = json.loads(data)
+        except (ValueError, RecursionError):
+            continue
+        yield at, event
+
+
+def read_reply(path: str, body: bytes, streamed: bool, reasoning: bool = False, whole: bool = False, *, events=None) -> dict:
     """What a reply said: its text, its tool calls, its usage; with
     ``reasoning``, also the reasoning text it gave (chat's ``reasoning`` or
     ``reasoning_content``, Messages' thinking blocks, a Responses reasoning
     item's text or summary, Gemini's thought parts). A tool call's arguments are cut to 2,000
     characters, as the call record keeps them, unless ``whole``."""
-    got = _read_reply(path, body, streamed, reasoning, None if whole else 2000)
+    if streamed and events is None:
+        events = _events(body)
+    got = _read_reply(path, body, events, reasoning, None if whole else 2000)
     if not reasoning:
         got.pop("reasoning", None)
     return got
 
 
-def _read_reply(path: str, body: bytes, streamed: bool, reasoning: bool, limit: Optional[int]) -> dict:
+def _read_reply(path: str, body: bytes, events, reasoning: bool, limit: Optional[int]) -> dict:
     if named(path):
-        return _gemini_reply(_gemini_chunks(body, streamed), limit)
-    if not streamed:
+        return _gemini_reply(_gemini_chunks(body, events), limit)
+    if events is None:
         try:
             got = json.loads(body)
         except ValueError:
+            return {}
+        if not isinstance(got, dict):            # a list (a rerank server's), a number, null: no reply to read
             return {}
         if "choices" in got:
             m = ((got.get("choices") or [{}])[0].get("message")) or {}
@@ -421,16 +450,7 @@ def _read_reply(path: str, body: bytes, streamed: bool, reasoning: bool, limit: 
         return {}
     text, calls, usage, args, thought = [], {}, None, {}, []
     told = None                                  # Messages: the usage of message_start, then message_delta's on it
-    for line in stream_lines(body):
-        if not line.startswith("data:"):
-            continue
-        data = line[5:].strip()
-        if not data or data == "[DONE]":
-            continue
-        try:
-            ev = json.loads(data)
-        except ValueError:
-            continue
+    for _, ev in events:
         if not isinstance(ev, dict):             # an event that is no object says nothing
             continue
         kind = ev.get("type")
@@ -516,26 +536,19 @@ def _piece(ev: dict) -> Optional[str]:
     return None
 
 
-def _pieces(body: bytes, marks: List[tuple]) -> tuple:
+def _pieces(events, marks: List[tuple]) -> tuple:
     """The pieces of a streamed reply, in order, each (when it arrived, ``output`` or ``reasoning``), and when the
     reply first announced reasoning without its text (None when it never did). ``marks``: each read of the stream as
     (the bytes read by its end, when it ended), so an event arrived with the read that brought the end of its line."""
     ends = [end for end, _ in marks]
-    got, announced, at = [], None, 0
-    for line in body.splitlines(keepends=True):  # cut as :func:`stream_lines` cuts them
-        at += len(line)
-        if not line.startswith(b"data:"):
-            continue
-        try:
-            ev = json.loads(line[5:])
-        except ValueError:
-            continue
+    got, announced = [], None
+    for at, ev in events:
         try:
             kind = _piece(ev) if isinstance(ev, dict) else None
         except (AttributeError, TypeError):      # an event of the wrong shape is no piece: the others are still timed
             kind = None
         if kind in ("output", "reasoning", "hidden"):
-            when = marks[min(bisect.bisect_left(ends, min(at, len(body))), len(marks) - 1)][1]
+            when = marks[min(bisect.bisect_left(ends, at), len(marks) - 1)][1]
             if kind != "hidden":
                 got.append((when, kind))
             elif announced is None:
@@ -546,7 +559,8 @@ def _pieces(body: bytes, marks: List[tuple]) -> tuple:
 TIMED = ("ttfb", "ttft", "reasoning_time", "tpot", "stall", "pieces")
 
 
-def latency(t0: float, body: bytes, marks: List[tuple], usage: Optional[dict], headers: Optional[float] = None) -> dict:
+def latency(t0: float, body: bytes, marks: List[tuple], usage: Optional[dict], headers: Optional[float] = None,
+            *, events=None) -> dict:
     """How fast a model's reply came, for its call record, in seconds from the relay sending the call on (``t0``: a
     call that opens its connection includes that) unless said otherwise.
     ``ttfb``: to the reply's headers (``headers``, when they came). ``ttft``: to the first piece of the
@@ -563,7 +577,9 @@ def latency(t0: float, body: bytes, marks: List[tuple], usage: Optional[dict], h
     try:
         if marks and headers is not None:
             out["ttfb"] = round(max(0.0, headers - t0), 6) or None
-        got, announced = _pieces(body, marks) if marks else ([], None)
+        if not marks:
+            return out
+        got, announced = _pieces(_events(body) if events is None else events, marks)
         if got:
             times = [t for t, _ in got]
             said = [t for t, kind in got if kind == "output"]
@@ -759,13 +775,17 @@ def _name(v) -> Optional[str]:
 
 def _an_error(e) -> Optional[dict]:
     """An error object, in one shape: its code (a word or a number), type and
-    message (words), as given; None when it has none of them of that kind.
-    Nothing else of the object is kept."""
+    message (words), as given, the provider's own reason after the message (:func:`_reason`) and the
+    provider's own code (OpenRouter's ``metadata.provider_code``); None when it has none of them of
+    that kind. Nothing else of the object is kept."""
     if not isinstance(e, dict) or not e:
         return None
-    got = {k: e[k] for k in ("code", "type") if isinstance(e.get(k), (str, int)) and not isinstance(e.get(k), bool)}
-    if isinstance(e.get("message"), str):
-        got["message"] = _cut(e["message"], 500)
+    meta = e["metadata"] if isinstance(e.get("metadata"), dict) else {}
+    got = {k: v for k, v in (("code", e.get("code")), ("type", e.get("type")), ("provider_code", meta.get("provider_code")))
+           if isinstance(v, (str, int)) and not isinstance(v, bool)}
+    m = _reason(e, e["message"] if isinstance(e.get("message"), str) else None)
+    if isinstance(m, str):
+        got["message"] = _cut(m, 500)
     return got or None
 
 
@@ -849,16 +869,16 @@ def _server_times(obj) -> dict:
     return out
 
 
-def _facts(path: str, body: bytes, streamed: bool) -> dict:
+def _facts(path: str, body: bytes, events) -> dict:
     served, end, error, ends, errors, own, timing = None, None, None, {}, {}, None, {}
     if named(path):                              # Gemini: the first candidate's finishReason, else why the prompt was blocked
-        for ch in _gemini_chunks(body, streamed):
+        for ch in _gemini_chunks(body, events):
             first = ch["candidates"][0] if isinstance(ch.get("candidates"), list) and ch["candidates"] else None
             blocked = _name(ch["promptFeedback"].get("blockReason")) if isinstance(ch.get("promptFeedback"), dict) else None
             end = _name(first.get("finishReason") if isinstance(first, dict) else None) or (blocked and f"blocked: {blocked}") or end
             error = error or _an_error(ch.get("error"))
             own = own or _an_id(ch.get("responseId"))
-    elif not streamed:
+    elif events is None:
         got = json.loads(body)
         if not isinstance(got, dict):
             return {}
@@ -869,13 +889,7 @@ def _facts(path: str, body: bytes, streamed: bool) -> dict:
         elif got.get("object") == "response" or "output" in got:
             end = _status(got)
     else:
-        for line in stream_lines(body):
-            if not line.startswith("data:"):
-                continue
-            try:
-                ev = json.loads(line[5:].strip())
-            except ValueError:
-                continue
+        for _, ev in events:
             if not isinstance(ev, dict):
                 continue
             # the latest event that names one; routing facts that mark no single named endpoint leave none
@@ -904,18 +918,24 @@ def _facts(path: str, body: bytes, streamed: bool) -> dict:
             if v is not None}
 
 
-def reply_facts(path: str, body: bytes, streamed: bool) -> dict:
+def reply_facts(path: str, body: bytes, streamed: bool, keys=(), *, events=None) -> dict:
     """What a reply says besides what :func:`read_reply` reads, read apart from
     it: the serving provider that answered (``served_by``), how it ended
     (``end``: ``finish_reason``, ``stop_reason``, a Responses status or Gemini's
     ``finishReason``; one per choice, by index, when there are several), an error it holds though its
-    status was a success (``error``: code, type and message; a top-level one
+    status was a success (``error``: code, type, message and the provider's own code; a top-level one
     whatever else the reply holds, else a choice's), its own ``id``, to find it in the provider's logs, and
     ``timing``, what its server says it took, in seconds, each as that server defines it (``_SERVER_TIMES``). A fact of the wrong type
     is left out, and a reply that cannot be read gives none: nothing here can
-    stop a reply reaching its caller."""
+    stop a reply reaching its caller. ``keys`` are cut out first, as :func:`_said` cuts them: an error's
+    message is cut short, which would leave a key's first part."""
     try:
-        return _facts(path, body, streamed)
+        original = body
+        for k in exchange_store.secret_keys(keys):
+            body = body.replace(k.encode(), b"[REDACTED]")
+        if streamed and (events is None or body != original):
+            events = _events(body)               # never use unredacted events for a shortened error
+        return _facts(path, body, events)
     except Exception:
         return {}
 
@@ -980,7 +1000,12 @@ def _images(x) -> List[dict]:
 
 def _digest(obj) -> str:
     text = obj if isinstance(obj, str) else json.dumps(obj, sort_keys=True)
-    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]
+    # Hash long histories without holding a second full copy as UTF-8.
+    digest = hashlib.sha256()
+    step = 64 * 1024
+    for start in range(0, len(text), step):
+        digest.update(text[start:start + step].encode("utf-8", "replace"))
+    return digest.hexdigest()[:16]
 
 
 def request_fields(req: dict) -> dict:
@@ -1257,6 +1282,8 @@ class Relay:
         self.secrets = tuple(x for u in (self.upstream, *self.upstreams.values()) for x in (u.key, (u.key or "").strip()))
         self.exchanges = (exchange_store.Store(record_dir, exchanges, exchanges_max_mb, self.secrets)
                           if exchanges != "off" else None)
+        self._writes = queue.Queue(maxsize=1) if self.exchanges else None
+        self._writer = None
         self.numbered: Dict[str, int] = {}       # the calls each agent route was sent, for the record's n
         self.answered: Dict[str, int] = {}       # the calls each agent route had answered, for max_calls
         self.serving = {m: list(s) for m, s in (serving or {}).items()}
@@ -1302,6 +1329,36 @@ class Relay:
                 return [json.loads(l) for l in f if l.strip()]
         except OSError:
             return []
+
+    def _save_exchange(self, *args):
+        # Under response_lock. Only one whole request may wait behind the one
+        # being written. If the disk falls behind, wait for room rather than drop a call.
+        if self._writer is None:
+            if self.stopping.is_set():
+                return self.exchanges.write(*args)
+            worker = threading.Thread(target=self._write_exchanges, name="relay-exchanges", daemon=True)
+            try:
+                worker.start()
+            except RuntimeError:                # no thread available
+                return self.exchanges.write(*args)
+            self._writer = worker
+        self._writes.put(args)
+
+    def _write_exchanges(self):
+        while True:
+            args = self._writes.get()
+            try:
+                if args is None:
+                    return
+                self.exchanges.write(*args)     # Store records its own failures
+            finally:
+                del args                        # release the request while idle
+                self._writes.task_done()
+
+    def flush_exchanges(self):
+        """Wait for queued exchanges before reading them from a running relay."""
+        if self._writes is not None:
+            self._writes.join()
 
     def _cost(self, model: str, usage: Optional[dict]):
         if not usage:
@@ -1439,6 +1496,7 @@ class Relay:
                 think(req, rest, self.reasoning[req["model"]], up.routed)
             if gemini:
                 rest = _renamed(rest, req["model"])
+            del raw                              # release the incoming body before building the outgoing one
             raw, dumped = json.dumps(came if gemini else req).encode(), True
         if not retrieval and not side and not self.models.get(tag) and self._asked():
             h.send_error(400, "the unit was asked to stop")
@@ -1514,16 +1572,18 @@ class Relay:
 
         def record_locked(body):
             nonlocal booking, booked
+            # Decode once for accounting, reply, timing and provider facts. Keep the original bytes for the exchange.
+            events = list(_events(body)) if streamed and (status == 200 or cut_off) else None
             response = None
             if status == 200 and (response_path or rest.split("?")[0] == "/responses"):
-                chunks = [line[5:] for line in stream_lines(body) if line.startswith("data:")] if streamed else [body]
-                for chunk in chunks:
+                if streamed:
+                    candidates = (ev.get("response") for _, ev in events if isinstance(ev, dict))
+                else:
                     try:
-                        candidate = json.loads(chunk)
+                        candidates = [json.loads(body)]
                     except ValueError:
-                        continue
-                    if streamed and isinstance(candidate, dict):
-                        candidate = candidate.get("response")
+                        candidates = []
+                for candidate in candidates:
                     if isinstance(candidate, dict) and (candidate.get("object") == "response" or "output" in candidate):
                         response = candidate
             terminal = response is not None and response.get("status") in ("completed", "failed", "incomplete", "cancelled")
@@ -1563,15 +1623,15 @@ class Relay:
                     with self.lock:
                         self.answered[tag] = self.answered.get(tag, 0) + 1
                 try:
-                    rec["reply"] = read_reply(rest, body, streamed)
+                    rec["reply"] = read_reply(rest, body, streamed, events=events)
                 except Exception:                # a field of a type no API gives: unread, the call recorded all the same
                     rec["reply"] = {}
                 if status == 200 and h.command == "POST" and not retrieval and (
                         COMPLETION.search(rest.split("?")[0]) or (gemini and gemini[1] == "streamGenerateContent")):
-                    rec.update(latency(t0, body, marks, rec["reply"].get("usage"), headers_at))
+                    rec.update(latency(t0, body, marks, rec["reply"].get("usage"), headers_at, events=events))
                 try:
-                    rec["reply"].update({k: v for k, v in _clean(reply_facts(rest, body, streamed), self.secrets).items()
-                                         if k not in rec["reply"]})
+                    facts = reply_facts(rest, body, streamed, self.secrets, events=events)
+                    rec["reply"].update({k: v for k, v in _clean(facts, self.secrets).items() if k not in rec["reply"]})
                 except Exception:
                     pass
                 cost, how = (0.0, "failed") if rec["reply"].get("end") == "failed" and not rec["reply"].get("usage") \
@@ -1643,9 +1703,9 @@ class Relay:
                     kind = failure([rec], words=False)[0]
                     why = f"{tag}: the model endpoint rejected a required request (HTTP {status}, {kind}); check the model, credentials and API/tool support"
                     ondisk.write_whole(os.path.join(self.dir, FATAL), json.dumps([kind, why]))
-            if number is not None:               # the exchange whole, after its record: it never raises
-                self.exchanges.write(tag, number, t0, rest, (came if gemini else req) if dumped else None, raw,
-                                     {k: v for k, v in sent_headers.items() if not _CREDENTIAL.search(k)}, status, streamed, body)
+            if number is not None:
+                self._save_exchange(tag, number, t0, rest, (came if gemini else req) if dumped else None, raw,
+                                    {k: v for k, v in sent_headers.items() if not _CREDENTIAL.search(k)}, status, streamed, body)
 
         def record(body):
             # Polls can finish together. Claim the terminal usage and settle its
@@ -1822,6 +1882,11 @@ class Relay:
                 self.landed.wait_for(lambda: not self.flying, 5)
         for p in pools:
             p.close()
+        with self.response_lock:
+            if self._writer is not None:
+                self._writes.put(None)
+                self._writer.join()
+                self._writer = None
 
 
 def pending_calls(directory: str, tag: str, calls: list) -> str:

@@ -16,9 +16,6 @@
       }
     },
     "2.2.1": {
-      "offers": [
-        "cap.memory/v1"
-      ],
       "proven": {
         "cap.memory/v1": {
           "passed": "2/2",

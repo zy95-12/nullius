@@ -358,7 +358,6 @@ class Bounds(unittest.TestCase):
         self.d.setup("os__a", os.path.join(self.tmp, "trial", "workspace"), participant="agent", deadline=deadline)
         self.assertEqual(seen, [deadline - self.d.REAP_SECONDS - self.d.REMOVE_SECONDS - self.d.ANSWER_SECONDS])
 
-    # -- the gate ---------------------------------------------------------------------------------------------------
     def stand_in_runner(self):
         """A runner of the test's in place of runner.py: it logs the provider's start line once the test lets it
         (the file go beside it), says ready, and waits on its lifeline."""
@@ -505,7 +504,6 @@ class Bounds(unittest.TestCase):
         self.assertLess(time.monotonic() - t0, 5)
         self.assertEqual(self.d.RUNNERS, {})
 
-    # -- the reap ---------------------------------------------------------------------------------------------------
     def runner_with_child(self):
         """A runner of the test's that never ends by itself, and a child of it in its process group."""
         where = os.path.join(self.tmp, "trial", ".work", "osworld")

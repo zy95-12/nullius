@@ -2,7 +2,7 @@
   "key": "pi-bench",
   "title": "Pi-Bench",
   "category": "General assistance",
-  "domain": "Long-horizon personal-assistant work for five role personas: research, marketing, pharmacy, legal training and finance, with hidden intents and a persistent workspace.",
+  "domain": "Long personal-assistant work for five role personas, with hidden intents and a lasting workspace.",
   "scoring": "COMP + PROC",
   "harness": [
     "standard"

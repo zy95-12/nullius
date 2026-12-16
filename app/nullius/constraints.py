@@ -40,7 +40,6 @@ engine and its own systemd before its first unit (``standard/runner/run.py``).
 """
 from __future__ import annotations
 
-import calendar
 import contextlib
 import functools
 import json
@@ -53,6 +52,7 @@ import subprocess
 import textwrap
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from nullius import ondisk, paths
@@ -582,16 +582,16 @@ def load(env=None) -> Dict[str, dict]:
     return doc if isinstance(doc, dict) else {}
 
 
-def tested_at(at: Optional[str]) -> str:
-    """A test's ``at`` in this machine's local time, as Settings shows it: UTC with ``Z``
-    since ``version`` 1, local with no zone before it, shown as it was."""
-    if not at or not at.endswith("Z"):
-        return (at or "").replace("T", " ")
+def tested_at(at: Optional[str]):
+    """A test's ``at`` as an aware datetime, which Settings prints as every time (``parse.when``): UTC with ``Z``
+    since ``version`` 1, this machine's local time with no zone before it; what reads as no time as it is."""
+    from nullius.runs import parse
+    if not at or at.endswith("Z"):
+        return parse.instant(at) or at
     try:
-        t = calendar.timegm(time.strptime(at, "%Y-%m-%dT%H:%M:%SZ"))
+        return datetime.fromisoformat(at).astimezone()
     except ValueError:
-        return at.replace("T", " ")
-    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
+        return at
 
 
 @contextlib.contextmanager

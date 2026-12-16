@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ trial.task_base }} · Nullius{% endblock %}
-{% block crumb %}/ <a href="{{ url_for('job', job_id=job.job_id) }}">{{ job.job_id }}</a> / {{ trial.task_base }}{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('index') }}">Runs</a> / <a href="{{ url_for('job', job_id=job.job_id, workspace=request.args.get('workspace')) }}">{{ job.job_id }}</a> / {{ trial.task_base }}{% endblock %}
 
 {# The chart grid and the label chips are shared with the compare page's
    sides, using the same macros.
@@ -42,14 +42,14 @@
 {% set vocab = trial.vocab %}
 {% set cells %}
   <div class="th-outcome"><span class="k">Outcome</span><span class="n oc-{{ trial.outcome }}">{{ trial.outcome_label }}</span></div>
-  {%- if vocab.gained and (trial.f2p_pass or trial.f2p_fail) %}<div><span class="k">{{ vocab.gained }}</span><span class="n"><span class="ok">{{ trial.f2p_pass }}</span><small>/{{ trial.f2p_fail }}</small></span></div>{% endif -%}
-  {%- if vocab.held and (trial.p2p_pass or trial.p2p_fail) %}<div><span class="k">{{ vocab.held }}</span><span class="n"><span class="ok">{{ trial.p2p_pass }}</span><small>/{{ trial.p2p_fail }}</small></span></div>{% endif -%}
+  {%- if vocab.gained and (trial.f2p_pass or trial.f2p_fail) %}<div><span class="k">{{ vocab.gained }}</span><span class="n"><span class="{{ 'ok' if not trial.f2p_fail else 'bad' }}">{{ trial.f2p_pass }}</span><small> of {{ trial.f2p_pass + trial.f2p_fail }}</small></span></div>{% endif -%}
+  {%- if vocab.held and (trial.p2p_pass or trial.p2p_fail) %}<div><span class="k">{{ vocab.held }}</span><span class="n"><span class="{{ 'ok' if not trial.p2p_fail else 'bad' }}">{{ trial.p2p_pass }}</span><small> of {{ trial.p2p_pass + trial.p2p_fail }}</small></span></div>{% endif -%}
   {%- if vocab.has_patch and trial.patch_exists is not none %}<div><span class="k">Patch applied</span><span class="n">{{ 'Yes' if trial.patch_applied else 'No' }}</span></div>{% endif -%}
   {%- if trial.reward is not none %}<div title="{{ "The benchmark's verdict on this trial: 1 when it counts as right" if job.runner else "The verifier's reward for this trial, what Harbor's headline mean averages" }}"><span class="k">Reward</span><span class="n">{{ trial.reward }}</span></div>{% endif -%}
   {%- if trial.score is not none %}<div title="{% if trial.n_parts %}The mean score of its {{ trial.n_parts }} parts{% else %}Its graded score{% endif %}, as the benchmark's own scorer gave it"><span class="k">Score</span><span class="n">{{ '%.2f'|format(trial.score) }}</span></div>{% endif -%}
-  {%- if trial.dur_agent is not none %}<div><span class="k">Agent time</span><span class="n">{{ trial.dur_agent|secs }}{% if trial.ended_by == 'time' %}{{ ending(trial, true) }}{% endif %}</span></div>{% endif -%}
+  {%- if trial.dur_agent is not none %}<div><span class="k">Execution time</span><span class="n">{{ trial.dur_agent|secs }}{% if trial.ended_by == 'time' %}{{ ending(trial, true) }}{% endif %}</span></div>{% endif -%}
   {%- if steps_of %}<div title="The benchmark's own count of this trial's steps, of its limit"><span class="k">Steps</span><span class="n">{{ steps_of.steps }}<small> of {{ steps_of.limit }}</small>{% if trial.ended_by == 'steps' %}{{ ending(trial, true) }}{% endif %}</span></div>{% endif -%}
-  {%- if traj and not traj.error and not steps_of %}<div><span class="k">Steps</span><span class="n">{{ traj.n_steps }}</span></div>{% endif -%}
+  {%- if traj and not traj.error and not steps_of %}<div><span class="k">Steps</span><span class="n">{{ traj.n_steps|count }}</span></div>{% endif -%}
   {%- if trial.ended_tag and not (trial.ended_by == 'time' and trial.dur_agent is not none) and not (trial.ended_by == 'steps' and steps_of) %}<div><span class="k">Stopped by</span><span class="n stop">{{ ending(trial) }}</span></div>{% endif -%}
 {% endset %}
 {% if attempts %}
@@ -70,7 +70,7 @@
 <section class="trial-tab" id="trial-overview" role="tabpanel" aria-labelledby="tab-overview">
 {% if trial.exception_type %}
 <div class="panel err">
-  <h3 style="margin-top:0">{{ trial.exception_type }}</h3>
+  <h3 aria-level="2" style="margin-top:0">{{ trial.exception_type }}</h3>
   <pre>{{ trial.exception_message }}</pre>
 </div>
 {% endif %}
@@ -82,7 +82,7 @@
 <div class="task-activity-left">
 {% if total %}
 <div class="panel">
-  <h3 style="margin-top:0">Where the time went{% if trial.dur_total is not none %} <b class="total">{{ trial.dur_total|secs }}</b>{% endif %}</h3>
+  <h3 aria-level="2" style="margin-top:0">Where the time went{% if trial.dur_total is not none %} <b class="total">{{ trial.dur_total|secs }}</b>{% endif %}</h3>
   {# The phases the trial recorded, Harbor's four names for them. On a runner's trial Env is the
      unit's environment, Setup (when it has one) the agent's start and session, Verify its check and
      score, a model judge included. A recorded phase has its chip however short it was: a check that
@@ -95,7 +95,7 @@
   {%- else %}
   {%- set says = {'env': 'Environment build', 'setup': 'Installing the agent', 'verify': 'Verifier', 'other': 'Time Harbor does not attribute to a phase: image pull, container start and teardown, artifact collection'} %}
   {%- endif %}
-  {%- set phases = [('env', 'Env', trial.dur_env, says.env), ('setup', 'Setup', trial.dur_agent_setup, says.setup), ('agent', 'Agent', trial.dur_agent, 'The agent working'), ('verify', 'Verify', trial.dur_verifier, says.verify), ('other', 'Other', trial.dur_other, says.other)] %}
+  {%- set phases = [('env', 'Env', trial.dur_env, says.env), ('setup', 'Setup', trial.dur_agent_setup, says.setup), ('agent', 'Execution', trial.dur_agent, 'The selected setup answering the task'), ('verify', 'Verify', trial.dur_verifier, says.verify), ('other', 'Other', trial.dur_other, says.other)] %}
   <div class="bar phases">
     {% for key, label, dur, title in phases if dur|phase %}<span class="seg ph-{{ key }}" style="flex:{{ ((dur|phase) * 1000)|round|int }}" title="{{ label }}: {{ dur|secs }}. {{ title }}"></span>{% endfor %}
   </div>
@@ -107,7 +107,7 @@
 {% endif %}
   {% if traj and not traj.error and traj.calls %}
   <div class="panel" id="task-tools">
-    <h3 style="margin-top:0">Tool calls</h3>
+    <h3 aria-level="2" style="margin-top:0">Tool calls</h3>
     {# One call is its table row: the strip and the chips would only repeat it. #}
     {% set several = traj.calls|length > 1 or not traj.name_freq %}
     {% if several %}
@@ -127,7 +127,7 @@
         <span class="chip cat-{{ cat }}" data-category="{{ cat }}" data-count="{{ n }}"
               title="{{ cat }}: {% for name, k in traj.names_of(cat) %}{{ name }} ×{{ k }}{{ ', ' if not loop.last }}{% endfor %}">{{ cat }} <b>{{ n }}</b></span>
       {% endfor %}
-      {% if traj.n_failed_calls %}<span class="chip failed-chip">failed <b>{{ traj.n_failed_calls }}</b></span>{% endif %}
+      {% if traj.n_failed_calls %}<span class="chip failed-chip">failed <b>{{ traj.n_failed_calls|count }}</b></span>{% endif %}
     </div>
     {% endif %}
     {% if traj.name_freq %}
@@ -141,8 +141,8 @@
           <td class="mono" title="{{ t.spellings|join(', ') }}">{{ t.name }}</td>
           <td><span class="cat-tag cat-{{ t.category }}"><span class="cat-dot"></span>{{ t.category }}</span></td>
           <td class="num">{{ t.calls }}</td>
-          <td class="num{{ ' bad' if t.failed }}">{{ t.failed or '—' }}</td>
-          <td class="num">{{ t.ns|nsdur if t.ns is not none else '—' }}</td>
+          <td class="num{{ ' bad' if t.failed }}">{{ t.failed or NO_VALUE }}</td>
+          <td class="num">{{ t.ns|nsdur if t.ns is not none else NO_VALUE }}</td>
         </tr>
       {% endfor %}
       </tbody>
@@ -154,7 +154,7 @@
      refused, by phase and destination. A trial with neither has no panel. #}
   {% if trial.network_tier or traffic.rows or traffic.notes %}
   <div class="panel" id="trial-network">
-    <h3 style="margin-top:0">Network</h3>
+    <h3 aria-level="2" style="margin-top:0">Network</h3>
     {% if trial.network_tier %}<table class="grid compact"><tbody>
       <tr><td class="muted">Tier</td><td>{{ trial.network_tier }}</td></tr>
       {% if trial.narrowed %}<tr><td class="muted">Narrowed</td><td>{{ trial.narrowed|join(', ') }}</td></tr>{% endif %}
@@ -164,7 +164,7 @@
       <thead><tr><th>Phase</th><th>Destination</th><th class="num">Allowed</th><th class="num">Refused</th>{% if unreachable %}<th class="num">Unreachable</th>{% endif %}</tr></thead>
       <tbody>
       {% for r in traffic.rows %}
-        <tr><td>{{ r.phase }}</td><td class="mono">{{ r.host }}:{{ r.port }}</td><td class="num">{{ r.allowed or '—' }}</td><td class="num{{ ' bad' if r.refused }}">{{ r.refused or '—' }}</td>{% if unreachable %}<td class="num">{{ r.unreachable or '—' }}</td>{% endif %}</tr>
+        <tr><td>{{ r.phase }}</td><td class="mono">{{ r.host }}:{{ r.port }}</td><td class="num">{{ r.allowed or NO_VALUE }}</td><td class="num{{ ' bad' if r.refused }}">{{ r.refused or NO_VALUE }}</td>{% if unreachable %}<td class="num">{{ r.unreachable or NO_VALUE }}</td>{% endif %}</tr>
       {% endfor %}
       </tbody>
     </table></div>{% endif %}
@@ -178,14 +178,14 @@
 </div>
 
 {% if traj and traj.error %}
-  <div class="panel err"><h3 style="margin-top:0">Trajectory unreadable</h3><pre>{{ traj.error }}</pre></div>
+  <div class="panel err"><h3 aria-level="2" style="margin-top:0">Trajectory unreadable</h3><pre>{{ traj.error }}</pre></div>
 {% elif traj %}
   {% if loc %}
   <div class="panel">
-    <h3 style="margin-top:0" title="The gold patch is one correct answer, not the only one.">Against the gold patch</h3>
+    <h3 aria-level="2" style="margin-top:0" title="The gold patch is one correct answer, not the only one.">Against the gold patch</h3>
     <ul class="files">
       {% for f in loc.hit %}<li class="mono"><span class="ok"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span> {{ f }}</li>{% endfor %}
-      {% for f in loc.missed %}<li class="mono"><span class="bad"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></span> {{ f }} <span class="faint">in the gold patch, never edited</span></li>{% endfor %}
+      {% for f in loc.missed %}<li class="mono"><span class="bad"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg></span> {{ f }} <span class="faint">in the gold patch, never edited</span></li>{% endfor %}
       {% for f in loc.extra %}<li class="mono faint">{{ f }} <span class="faint">edited, not in the gold patch</span></li>{% endfor %}
     </ul>
   </div>
@@ -193,7 +193,7 @@
 
   {% if traj.files_touched %}
   <div class="panel">
-    <h3 style="margin-top:0">Files the agent edited</h3>
+    <h3 aria-level="2" style="margin-top:0">Files changed</h3>
     <ul class="files">
       {% for f in traj.files_touched %}<li class="mono">{{ f }}</li>{% endfor %}
     </ul>
@@ -209,7 +209,7 @@
 {% if job.runner and bench_parts %}
 {#- scored part by part by the benchmark's own script: the score is the mean of these, each as the script wrote it #}
 <div class="panel" id="runner-verdict">
-  <h3 style="margin-top:0">{{ job.runner }}'s score <span class="badge">gives the outcome</span></h3>
+  <h3 aria-level="2" style="margin-top:0">{{ job.runner }}'s score <span class="badge">gives the outcome</span></h3>
   <p class="small muted">{% if bench_parts.says %}{{ bench_parts.says }}. {% endif %}{% if trial.score is not none %}Mean score <b class="mono">{{ '%.3f'|format(trial.score) }}</b> across {{ bench_parts.parts|length }} {{ bench_parts.nouns }}; unscored parts count nothing.{% endif %}</p>
   <details class="tc" open><summary class="small">Its {{ bench_parts.parts|length }} {{ bench_parts.nouns }}</summary>
   <table class="grid compact" id="runner-parts" style="margin-top:.4rem">
@@ -218,7 +218,7 @@
     {% for x in bench_parts.parts %}
     <tr><td class="num mono">{{ x.n }}</td><td>{{ x.text }}</td><td>{% if x.said is not none %}{{ x.said }}{% else %}<span class="faint">no answer</span>{% endif %}</td>
       {%- for k in bench_parts.shows %}<td>{% if x.shows and x.shows[k] is not none %}{{ x.shows[k] }}{% endif %}</td>{% endfor -%}
-      <td class="num mono">{% if x.score is not none %}{{ '%.3f'|format(x.score) }}{% else %}<span class="faint">—</span>{% endif %}</td></tr>
+      <td class="num mono">{% if x.score is not none %}{{ '%.3f'|format(x.score) }}{% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table></details>
@@ -239,7 +239,7 @@
 {% if fell_short %}<section class="trial-tab" id="trial-evidence" role="tabpanel" aria-labelledby="tab-evidence">
 {% if trial.is_regression %}
 <div class="panel danger-panel">
-  <h3 style="margin-top:0"><svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg> This patch broke {{ trial.p2p_fail }} previously-passing test{{ '' if trial.p2p_fail == 1 else 's' }}</h3>
+  <h3 aria-level="2" style="margin-top:0"><svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg> This patch broke {{ trial.p2p_fail }} previously-passing test{{ '' if trial.p2p_fail == 1 else 's' }}</h3>
   <ul class="test-list">
     {% for name in trial.p2p_failures %}<li class="mono bad">{{ name }}</li>{% endfor %}
   </ul>
@@ -248,7 +248,7 @@
 
 {% if trial.f2p_failures %}
 <div class="panel">
-  <h3 style="margin-top:0">Tests that had to pass, still failing</h3>
+  <h3 aria-level="2" style="margin-top:0">Tests that had to pass, still failing</h3>
   <ul class="test-list">
     {% for name in trial.f2p_failures %}<li class="mono faint">{{ name }}</li>{% endfor %}
   </ul>
@@ -262,9 +262,9 @@
   {% endfor %}
 </tbody></table>{% endif %}
 {% if detail %}{% for g in detail.groups %}
-<h3>{{ g.name|replace("_", " ")|replace(".", " / ") }}</h3>
+<h3 aria-level="2">{{ g.name|replace("_", " ")|replace(".", " / ") }}</h3>
 <ul class="files" style="list-style:none;padding-left:0">
-  {% for x in g.flags %}<li style="overflow-wrap:anywhere">{% if x.held is sameas true %}<span class="ok"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span>{% elif x.held is sameas false %}<span class="bad"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></span>{% else %}<span class="faint">·</span>{% endif %} {{ x.name|replace("_", " ") }}{% if x.text %}: {% if x.cut %}<details class="faint"><summary>{{ x.cut }}…</summary>{{ x.text }}</details>{% else %}<span class="faint">{{ x.text }}</span>{% endif %}{% endif %}</li>
+  {% for x in g.flags %}<li style="overflow-wrap:anywhere">{% if x.held is sameas true %}<span class="ok"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span>{% elif x.held is sameas false %}<span class="bad"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg></span>{% else %}<span class="faint">·</span>{% endif %} {{ x.name|replace("_", " ") }}{% if x.text %}: {% if x.cut %}<details class="faint"><summary>{{ x.cut }}…</summary>{{ x.text }}</details>{% else %}<span class="faint">{{ x.text }}</span>{% endif %}{% endif %}</li>
   {% endfor %}
 </ul>
 {% endfor %}{% endif %}
@@ -281,7 +281,7 @@
     </div>
   </div>
   {% if job.is_control %}
-  <p class="small faint">Score this instruction from an agent run of the same dataset.</p>
+  <p class="small faint">Score this instruction from a run of the same dataset.</p>
   {% endif %}
   <div class="jcards">
     <div class="jcard tone-{{ 'bad' if tq and tq.level == 0 else ('warn' if tq and tq.level == 1 else 'none') }}" data-question="instruction_quality">
@@ -289,7 +289,7 @@
       {% if tq %}
       <div class="jcard-value"><span class="jnum"><strong>{{ '%.1f'|format(tq.score) }}</strong></span><span class="junit">/ {{ tq.top }}</span></div>
       <div class="jcard-blurb muted small">{{ tq.label }}</div>
-      <div class="jcard-foot small">{% if tq.confidence is not none %}<span class="muted">Confidence</span><span class="mono">{{ '%.0f'|format(tq.confidence * 100) }}%</span>{% endif %}<span class="muted">{{ tq.model }} · asked {{ tq.asked_at[:16]|replace('T', ' ') }}Z</span></div>
+      <div class="jcard-foot small">{% if tq.confidence is not none %}<span class="muted">Confidence</span><span class="mono">{{ '%.0f'|format(tq.confidence * 100) }}%</span>{% endif %}<span class="muted">{{ tq.model }} · asked {{ tq.asked_at|when }}</span></div>
       {% else %}
       <div class="jcard-value"><span class="faint">not scored</span></div>
       <div class="jcard-blurb muted small"><em>Score instructions</em> on the <a href="{{ url_for('job', job_id=job.job_id) }}#task-quality">run page</a>.</div>
@@ -300,7 +300,7 @@
   <ol class="rubric" start="0">
     {% for level in tt.rubric %}<li class="rubric-level{{ ' current' if tq and tq.level == loop.index0 }}"><span class="mono small">{{ loop.index0 }}</span> {{ level }}</li>{% endfor %}
   </ol>
-  <h3>The instruction, as the agent received it</h3>
+  <h3>The recorded instruction</h3>
   {% if tt.instruction %}<pre class="instruction" id="task-instruction-text">{{ tt.instruction }}</pre>
   {% else %}<p class="small faint" id="task-instruction-text">No instruction can be read from this trial's trajectory.</p>{% endif %}
 </div>
@@ -308,7 +308,7 @@
 <section class="trial-tab" id="trial-trace" role="tabpanel" aria-labelledby="tab-trace">
 {% if trace and trace.error %}
 <div class="panel err">
-  <h3 style="margin-top:0">Trace unreadable</h3>
+  <h3 aria-level="2" style="margin-top:0">Trace unreadable</h3>
   <pre>{{ trace.error }}</pre>
 </div>
 {# `visible`, not `has_spans`: a filter may legitimately hide every span, and the
@@ -323,8 +323,8 @@
 
 {% if trace.zero_measured %}
 <div class="panel warn-panel">
-  <h3 style="margin-top:0"><svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg> Nothing was measured</h3>
-  <p class="muted small" style="margin:0">All {{ trace.totals.span_count }} timings are inferred from logs, not measured; parallel calls can make them wrong.</p>
+  <h3 aria-level="2" style="margin-top:0"><svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg> Nothing was measured</h3>
+  <p class="muted small" style="margin:0">All {{ trace.totals.span_count|count }} timings are inferred from logs, not measured; parallel calls can make them wrong.</p>
 </div>
 {% endif %}
 
@@ -349,7 +349,7 @@
 </div>
 {% endif %}
 <div class="panel">
-  <h3 style="margin-top:0">Time breakdown
+  <h3 aria-level="2" style="margin-top:0">Time breakdown
     {% if trace.zero_measured %}<span class="muted">· inferred, not measured</span>{% endif %}</h3>
   {% if trace.totals.segments %}
   <div class="bar strip tb-strip">
@@ -379,7 +379,7 @@
 </div>
 
 <div class="panel">
-  <h3 style="margin-top:0" title="Hiding a span also hides its children.">Filter</h3>
+  <h3 aria-level="2" style="margin-top:0" title="Hiding a span also hides its children.">Filter</h3>
   {{ ui.facet_chips(trace.facet_groups, trace.facets, filt, chart_filter, view_url) }}
   {# What the filter hides, one chip a kind, fold or label, and the calls hidden one
      at a time, which no chip above represents. Each brings its spans back. #}
@@ -412,7 +412,7 @@
 
 <div class="panel wf-panel">
   {% if trace.has_spans %}
-  <h3 style="margin-top:0">Waterfall</h3>
+  <h3 aria-level="2" style="margin-top:0">Waterfall</h3>
   <style>
     /* The zoom control mirrors `.wf-hide` (style.css): present in the DOM at
        all times so the keyboard path exists, visible on hover or focus. */
@@ -439,7 +439,7 @@
   <p class="wf-zoomchip">
     <span class="chip on">Zoomed to <b>{{ trace.zoomed.label }}</b>
       <span class="mono faint">{{ trace.zoomed.span_id[:12] }}</span></span>
-    <span class="muted small">{{ trace.rows|length }} of {{ trace.shown }} span{{ '' if trace.shown == 1 else 's' }}
+    <span class="muted small">{{ trace.rows|length|count }} of {{ trace.shown|count }} span{{ '' if trace.shown == 1 else 's' }}
       · starts <b>{{ trace.zoom_offset_ns|nsoff }}</b> into capture
       · width <b>{{ trace.axis.span_ns|nsdur }}</b>. Offsets start at the zoomed span.</span>
     <a class="linkish" href="{{ view_url(filt.unzoomed()) }}">Reset zoom <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></a>
@@ -447,7 +447,7 @@
   {% elif trace.windowed %}
   <p class="wf-zoomchip">
     <span class="chip on">Zoomed to <b>{{ trace.zoom_offset_ns|nsoff }}</b> to <b>{{ (trace.zoom_offset_ns + trace.axis.span_ns)|nsoff }}</b></span>
-    <span class="muted small">{{ trace.rows|length }} of {{ trace.shown }} span{{ '' if trace.shown == 1 else 's' }}</span>
+    <span class="muted small">{{ trace.rows|length|count }} of {{ trace.shown|count }} span{{ '' if trace.shown == 1 else 's' }}</span>
     <a class="linkish" href="{{ view_url(filt.unzoomed()) }}">Reset zoom <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></a>
   </p>
   {% elif trace.zoom_lost %}
@@ -489,7 +489,7 @@
          data-from="{{ trace.axis.start_ns - trace.extent.start_ns }}" data-span="{{ trace.axis.span_ns }}"><span class="wf-activity-sel" hidden></span><svg class="wf-activity-chart" viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
          aria-label="Calls running at once, at most {{ act.peak }}">
       {% for st in act.steps %}{% set y = namespace(v=100) %}
-      <g><title>{{ st.at_ns|nsoff }} · {% for k in act.categories if st.counts.get(k) %}{{ k|category_name }} {{ st.counts[k] }}{{ ' · ' if not loop.last }}{% endfor %}</title>
+      <g><title>{{ st.at_ns|nsoff }} · {% for k in act.categories if st.counts.get(k) %}{{ k|category_name }} {{ st.counts[k]|count }}{{ ' · ' if not loop.last }}{% endfor %}</title>
         {%- for k in act.categories if st.counts.get(k) %}{% set h = 100 * st.counts[k] / act.peak %}{% set y.v = y.v - h %}<rect class="tt-{{ k }}" x="{{ '%.4f'|format(st.left_pct) }}" y="{{ '%.2f'|format(y.v) }}" width="{{ '%.4f'|format(st.width_pct) }}" height="{{ '%.2f'|format(h) }}"/>{% endfor -%}
       </g>{% endfor %}
     </svg></div>
@@ -516,7 +516,7 @@
            work with middle-click and keyboard navigation and need no script. #}
         {% if r.has_children and r.span.span_id != filt.zoom %}
         <a class="wf-zoom" href="{{ view_url(filt.zoomed_to(r.span.span_id)) }}"
-           title="Zoom the axis to this span and what it called" aria-label="Zoom to this span">⤢</a>
+           title="Zoom the axis to this span and what it called" aria-label="Zoom to this span"><svg class="ic" aria-hidden="true"><use href="#i-zoom"/></svg></a>
         {% endif %}
         <a class="wf-hide" href="{{ view_url(filt.toggled_span(r.span.span_id)) }}"
            title="Leave this span and its children out; alt-click its bar" aria-label="Leave this span out"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></a>
@@ -536,7 +536,7 @@
   </div>
   {% endif %}
   {%- else %}
-  <h3 style="margin-top:0">Waterfall</h3>
+  <h3 aria-level="2" style="margin-top:0">Waterfall</h3>
   <p class="muted" style="margin:0">Every span is filtered out; nothing to draw.</p>
   {% endif %}
 </div>
@@ -559,13 +559,13 @@
   <div class="panel">
     <table class="grid"><thead><tr><th>Record</th><th class="num">Size</th><th></th></tr></thead><tbody>
     {#- the pictures sent to the model, each kept once in the record of its calls, read on the Conversation tab #}
-    {% if pictures %}<tr class="artifact-pictures"><td>Pictures sent to the model <span class="muted">· {{ pictures.count }}</span></td><td class="num mono muted">{{ '%.2f'|format(pictures.bytes / 1024) }} KB</td>
+    {% if pictures %}<tr class="artifact-pictures"><td>Pictures sent to the model <span class="muted">· {{ pictures.count|count }}</span></td><td class="num mono muted">{{ pictures.bytes|size }}</td>
       <td><span class="artifact-actions"><a class="btn ghost sm" href="{{ url_for('trial', job_id=job.job_id, trial_name=trial.trial_name, tab='conversation', workspace=request.args.get('workspace')) }}" data-open-tab="conversation">Conversation</a></span></td></tr>{% endif %}
     {#- the benchmark's own records, after Nullius's, under one heading row #}
     {% set seen = namespace(declared=false) %}
     {% for artifact in artifacts %}
       {% if artifact.declared and not seen.declared %}{% set seen.declared = true %}<tr class="artifact-declared"><td colspan="3" class="muted">The benchmark's own records</td></tr>{% endif %}
-      <tr><td>{{ artifact.label }}{% if artifact.part %} <span class="mono muted">{{ artifact.part }}</span>{% endif %}</td><td class="num mono muted">{{ '%.2f'|format(artifact.size / 1024) }} KB</td>
+      <tr><td>{{ artifact.label }}{% if artifact.part %} <span class="mono muted">{{ artifact.part }}</span>{% endif %}</td><td class="num mono muted">{{ artifact.size|size }}</td>
         <td><span class="artifact-actions"><a class="btn ghost sm" href="{{ artifact.url }}">Read</a><a class="btn ghost sm" href="{{ artifact.download }}" download>Download</a></span></td></tr>
       {% if artifact.more %}<tr><td colspan="3" class="muted">More records in {{ artifact.label }}.</td></tr>{% endif %}
     {% endfor %}

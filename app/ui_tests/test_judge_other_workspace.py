@@ -45,6 +45,19 @@ class JudgementsOfAnotherWorkspace(unittest.TestCase):
         web.shared.open_workspace(self.a)
         self.url = f"/trial/job-y/{TRIAL}?workspace={self.b.name}"
 
+    def test_a_link_without_its_workspace_opens_the_one_that_holds_the_job(self):
+        client = web.app.test_client()
+        for read in ("its folders", "its index"):
+            for path in ("/job/job-y", f"/trial/job-y/{TRIAL}", f"/job/job-y?workspace={self.a.name}"):
+                with self.subTest(read, path=path):
+                    got = client.get(path)
+                    self.assertEqual(got.status_code, 302)
+                    self.assertEqual(parse_qs(urlsplit(got.headers["Location"]).query)["workspace"], [self.b.name])
+                    self.assertEqual(client.get(got.headers["Location"]).status_code, 200)
+            self.assertTrue(workspace.job_index(self.b), "reading B's job wrote no index")
+        self.assertEqual(client.get("/job/job-z").status_code, 404)
+        self.assertEqual(client.get(f"/trial/job-z/{TRIAL}").status_code, 404)
+
     def test_the_trial_page_reads_the_judgement_kept_in_its_own_workspace(self):
         store.save(self.b.dir, "job-y", TRIAL, {"questions": Q.VERSION, "answers": {"q": {"choice": "x"}}, "judge": {"model": "m"},
                                                "asked_at": "2026-11-01T00:00:00Z"})

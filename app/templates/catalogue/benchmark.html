@@ -2,7 +2,7 @@
 {% from '_page.html' import page_head %}
 {% from "catalogue/use_bundle.html" import use_bundle %}
 {% block title %}{{ b.title }} · Nullius{% endblock %}
-{% block crumb %}/ <a href="{{ url_for('benchmarks_page') }}">benchmarks</a> / {{ b.key }}{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('benchmarks_page') }}">Benchmarks</a> / {{ b.title }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">{% endblock %}
 {% block body %}
 {% set ds = cat.datasets_of(b) %}{% set files = cat.files(b.key) %}
@@ -63,12 +63,38 @@
       {#- The standard's proofs of it, per dataset (standard/proofs/prove.py): its controls as chips, their source in the title, then its units and leak checks; and Prove it, cli prove as a run. -#}
       {% macro proof(rec, failed, expect, short='') -%}
         {%- if rec %}{% set notes = [short, ('over the first ' ~ rec.limit) if rec.limit, ('shard ' ~ rec.shard) if rec.shard, ('selected from ' ~ (rec.selection.name or 'units file') ~ ' · sha256 ' ~ rec.selection.sha256) if rec.selection]|select|list %}<span class="std-proof std-proof-{{ 'part' if short else 'ok' }}"{% if notes %} title="{{ notes|join(' · ') }}"{% else %} title="✓ {{ rec.passed }}"{% endif %}><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> {{ rec.passed }}{% if rec.limit %} · first {{ rec.limit }}{% endif %}</span>
-        {%- elif failed and failed.value is defined %}{% set e = (failed.expect or expect or {'at_least': 1}) %}{% set k = e|list|first %}<span class="std-proof std-proof-no" title="not proven: {{ ([failed.passed] + (failed.problems or []))|select|join(' · ') }}"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg> {{ failed.value }} {{ '>' if k == 'at_most' else '<' }} {{ e[k] }}</span>
-        {%- elif failed %}<span class="std-proof std-proof-no" title="{{ (failed.problems or [])|join(' · ') or '✕ not proven' }}"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg> not proven</span>
+        {%- elif failed and failed.value is defined %}{% set e = (failed.expect or expect or {'at_least': 1}) %}{% set k = e|list|first %}<span class="std-proof std-proof-no" title="not proven: {{ ([failed.passed] + (failed.problems or []))|select|join(' · ') }}"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg> {{ failed.value }} {{ '>' if k == 'at_most' else '<' }} {{ e[k] }}</span>
+        {%- elif failed %}<span class="std-proof std-proof-no" title="{{ (failed.problems or [])|join(' · ') or '✕ not proven' }}"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg> not proven</span>
         {%- else %}<span class="std-proof std-proof-none" title="not run">not run</span>{% endif -%}
       {%- endmacro %}
+      {#- A control as the units it ran over: those that behaved, then those with issues and what they did,
+          and last its own bound over all of them, which it can hold while single units have issues. Every unit
+          behaving holds any bound, so a proven control with no issues leaves the bound to its title. -#}
+      {% macro counted(c, rec) -%}
+        {%- if c.outcomes.passed is not none %}<span class="std-proof std-proof-ok" title="{{ [rec.passed, c.short, ('over the first ' ~ rec.limit) if rec.limit]|select|join(' · ') }}"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> {{ c.outcomes.passed }} passed</span>{% endif -%}
+        {%- if c.outcomes.issues %}<span class="std-proof std-proof-no" title="{{ c.why }}"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg> {{ c.outcomes.issues }} issue{{ '' if c.outcomes.issues == 1 else 's' }}</span>{% endif -%}
+        {%- if c.outcomes.passed is none or c.outcomes.issues or not c.proven %}{{ held(c, rec) }}{% endif -%}
+      {%- endmacro %}
+      {#- The bound the control declares, held or missed, apart from the counts; a record that holds it and is still
+          not proven says so, its problems in the title. -#}
+      {% macro held(c, rec) -%}
+        {%- set e = rec.expect or c.expect or {'at_least': 1} %}{% set k = e|list|first -%}
+        {%- if rec.value is not defined or rec.value is none %}<span class="std-proof std-proof-{{ 'ok' if c.proven else 'no' }}" title="{{ (rec.problems or [])|join(' · ') }}"><svg class="ic" aria-hidden="true">{% if c.proven %}<use href="#i-check"/>{% else %}<use href="#i-x-circle"/>{% endif %}</svg> {{ 'proven' if c.proven else 'not proven' }}</span>
+        {%- elif not c.outcomes.met %}<span class="std-proof std-proof-no" title="not proven: {{ (rec.problems or [])|join(' · ') }}"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg> {{ rec.value }} {{ '>' if k == 'at_most' else '<' }} {{ e[k] }}</span>
+        {%- elif c.proven %}<span class="std-proof std-proof-ok" title="its bound over every unit: must score {{ c.must }}"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> {{ rec.value }} {{ '≤' if k == 'at_most' else '≥' }} {{ e[k] }}</span>
+        {%- else %}<span class="std-proof std-proof-no" title="not proven: {{ (rec.problems or [])|join(' · ') }}"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg> not proven</span>{% endif -%}
+      {%- endmacro %}
+      {#- One control: its counts where it ran, or where this list never ran it the same counts from one list cut
+          from it, named, since the cuts overlap and none of it is a run of this list. -#}
       {% macro chip(c) -%}
-        <span class="std-ctl" title="{{ {'nop': 'no answer at all', 'oracle': 'the reference answers'}.get(c.key, '') }}: must score {{ c.must }} - {{ {'official': 'from the authors', 'adapter': 'from Harbor\'s adapter', 'nullius': 'made by Nullius'}.get(c.source, c.source) }}: {{ c.from }}"><b>{{ c.key }}</b>{{ proof(c.proven, c.failed, c.expect, c.short) }}</span>
+        {%- set rec = c.proven or c.failed -%}
+        <span class="std-ctl" title="{{ {'nop': 'no answer at all', 'oracle': 'the reference answers'}.get(c.key, '') }}: must score {{ c.must }} - {{ {'official': 'from the authors', 'adapter': 'from Harbor\'s adapter', 'nullius': 'made by Nullius'}.get(c.source, c.source) }}: {{ c.from }}"><b>{{ c.key }}</b>
+        {%- if c.outcomes %}{{ counted(c, rec) }}
+        {%- elif c.from_cuts %}
+          {%- if c.from_cuts.passed %}<span class="std-proof std-proof-ok" title="on {{ c.from_cuts.passed.cut }}, a list cut from this one"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> {{ c.from_cuts.passed.count }} passed on {{ c.from_cuts.passed.cut }}</span>{% endif %}
+          {%- if c.from_cuts.issues %}<span class="std-proof std-proof-no" title="on {{ c.from_cuts.issues.cut }}, a list cut from this one: {{ c.from_cuts.issues.says }}"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg> {{ c.from_cuts.issues.count }} issue{{ '' if c.from_cuts.issues.count == 1 else 's' }} on {{ c.from_cuts.issues.cut }}</span>{% endif %}
+          {%- if c.from_cuts.unknown %}<span class="std-proof std-proof-no" title="issue counts unavailable on {{ c.from_cuts.unknown.cut }}, a list cut from this one"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg> check failed on {{ c.from_cuts.unknown.cut }}</span>{% endif %}
+        {%- else %}{{ proof(c.proven, c.failed, c.expect, c.short) }}{% endif %}</span>
       {%- endmacro %}
       {% macro check(name, says, rec, failed) -%}
         <span class="std-ctl std-checkchip"><b>{{ name }}</b>{% if rec %}<span class="std-proof std-proof-ok" title="{{ says }} · {{ rec.passed }}"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span>{% else %}{{ proof(rec, failed) }}{% endif %}</span>
@@ -197,7 +223,7 @@
         <section class="cat-dataset" id="{{ d.key }}" aria-label="Dataset: {{ d.title }}"{% if ds|length > 1 %} role="tabpanel" aria-labelledby="tab-{{ d.key }}"{% endif %}>
           <h3 class="bench-ds-title">{{ d.title }}</h3>
           <div class="bench-facts">
-            <div><span>Tasks</span>{% for y in views %}{% set e = y.ds|selectattr('key', 'equalto', d.key)|first %}<b{{ vattr(y) }}>{{ '{:,}'.format(e.tasks) if e.tasks else '—' }}</b>{% endfor %}</div>
+            <div><span>Tasks</span>{% for y in views %}{% set e = y.ds|selectattr('key', 'equalto', d.key)|first %}<b{{ vattr(y) }}>{{ e.tasks|count if e.tasks else NO_VALUE }}</b>{% endfor %}</div>
             {% if not data[d.key] %}<div><span>Source</span><b>{{ d.source }}</b></div>{% endif %}
             {% if d.official %}<div><span>Official</span><a href="{{ d.official }}">{{ d.official|replace('https://', '') }}</a></div>{% endif %}
           </div>
@@ -238,7 +264,7 @@
           <tbody>{% for s in task_sets %}
             <tr><td><a href="{{ url_for('benchmark_tasks', key=b.key, dataset=s.dataset, set=s.name) }}">{{ s.label }}</a>{% if s.description %}<small class="muted small">{{ s.description }}</small>{% endif %}</td>
               <td>{% for d, n in s.parts.items() %}{{ (std.datasets|selectattr('id', 'equalto', d)|map(attribute='label')|first) or d }}{% if s.parts|length > 1 %} {{ n }}{{ ', ' if not loop.last }}{% endif %}{% endfor %}</td>
-              <td class="num">{{ s.units }}</td>{% if made %}<td class="bench-made nowrap">{{ s.version_label }}</td>{% endif %}<td class="nowrap">{{ s.date[:10] }}</td></tr>
+              <td class="num">{{ s.units }}</td>{% if made %}<td class="bench-made nowrap">{{ s.version_label }}</td>{% endif %}<td class="nowrap">{{ s.date|day }}</td></tr>
           {% endfor %}</tbody>
         </table></div>
       </section>

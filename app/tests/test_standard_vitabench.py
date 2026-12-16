@@ -38,6 +38,16 @@ class Fake(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         Fake.asked.append(body)
+        unknown = set(body) - {"model", "messages", "stream", "temperature", "tools", "tool_choice", "max_tokens",
+                               "max_completion_tokens", "reasoning_effort"}
+        if unknown:                                     # OpenAI refuses client/config fields in the completion body
+            out = json.dumps({"error": {"message": "Unrecognized request arguments: " + ", ".join(sorted(unknown))}}).encode()
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+            return
         said = json.dumps(body["messages"])
         if "<current_rubrics>" not in said:
             text = Fake.lines.pop(0)
@@ -166,6 +176,24 @@ class Upstream(unittest.TestCase):
                          (1.0, "user_stop", 2, 1), r["detail"])
         self.assertNotIn("window_evaluations", r["detail"]["reward_info"])
         self.assertTrue(os.path.isfile(os.path.join(self.tmp, "unit", "verifier", "simulation.json")))
+        self.assertTrue(any("<current_rubrics>" in json.dumps(b["messages"]) for b in Fake.asked))
+        self.assertTrue(all(b["model"] == "fake" and b["temperature"] == 0.0 for b in Fake.asked))
+
+    def test_the_originals_agent_settings_reach_the_completion_endpoint(self):
+        env = dict(self.env("delivery-en"), NULLIUS_OPTION_AGENT_TEMPERATURE="0.25", NULLIUS_OPTION_AGENT_MAX_TOKENS="123")
+        d = jsonl.Proc(self.argv, BENCH["_here"], env, os.path.join(self.tmp, "driver.log"),
+                       deadline=definitions.asks_deadline(BENCH)).start()
+        self.addCleanup(d.close)
+        ws = os.path.join(self.tmp, "workspace")
+        os.makedirs(ws)
+        Fake.lines = ["Hello.", "Goodbye. ###STOP###"]
+        got = d.request("answer", unit="10711001", dir=ws, setup="original", **dict(self.route, model="fake-agent"),
+                        simulator=self.route, judge=self.route)
+        self.assertEqual(got["answer"], "Goodbye. ###STOP###")
+        agent = [b for b in Fake.asked if b["model"] == "fake-agent"]
+        self.assertEqual(len(agent), 1)
+        self.assertEqual((agent[0]["temperature"], agent[0]["max_tokens"]), (0.25, 123))
+        self.assertTrue(any("<current_rubrics>" in json.dumps(b["messages"]) for b in Fake.asked))
 
     def test_calls_made_at_once_are_one_step_as_the_upstreams_parallel_calls(self):
         _, _, call, turn, score = self.opened("cross-en", "A0812003", ["Lunch, please.", "Thanks. ###STOP###"])

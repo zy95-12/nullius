@@ -3,6 +3,7 @@
 Run with app/ui_tests/browser/requirements.txt and app/requirements.txt.
 """
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -41,8 +42,8 @@ class SettingsModalBrowser(unittest.TestCase):
         ssh.start()
         self.addCleanup(ssh.stop)
 
-    def hosts_over_a_page(self):
-        context = self.browser.new_context(viewport={'width': 1280, 'height': 900}, reduced_motion='reduce')
+    def runs_page(self, width=1280):
+        context = self.browser.new_context(viewport={'width': width, 'height': 900}, reduced_motion='reduce')
         self.addCleanup(context.close)
         page = context.new_page()
         def route(r):
@@ -62,6 +63,10 @@ class SettingsModalBrowser(unittest.TestCase):
         page.add_init_script("localStorage.setItem('nullius-onboarding', JSON.stringify({asked:true,dismissed:true}))")
         page.set_default_timeout(5000)
         page.goto('http://localhost/runs')
+        return page
+
+    def hosts_over_a_page(self):
+        page = self.runs_page()
         page.locator('.nav-item[href="/settings"]').click()
         frame = page.frame_locator('#settings-frame')
         frame.locator('.st-index [data-section="hosts"]').click()
@@ -76,6 +81,16 @@ class SettingsModalBrowser(unittest.TestCase):
         expect(page).to_have_url('http://localhost/runs')
         page.locator('[data-settings-close]').click()
         expect(page.locator('#settings-modal')).to_be_hidden()
+
+    def test_settings_from_the_phone_drawer_closes_it_and_one_escape_returns_to_the_menu_button(self):
+        page = self.runs_page(width=375)
+        page.locator('#rail-open').click()
+        page.locator('.nav-item[href="/settings"]').click()
+        expect(page.locator('#settings-modal')).to_be_visible()
+        expect(page.locator('#side')).not_to_have_class(re.compile(r'\bdrawer-open\b'))
+        page.keyboard.press('Escape')
+        expect(page.locator('#settings-modal')).to_be_hidden()
+        expect(page.locator('#rail-open')).to_be_focused()
 
     def add_host_over_a_page(self):
         page, frame = self.hosts_over_a_page()

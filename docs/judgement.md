@@ -1,6 +1,6 @@
 # Judgement
 
-A judge model answers fixed questions about a trial, beside the evidence and never in its place.
+A judge model answers fixed questions about a trial, beside the evidence and never in its place. Model-only answers, agents and pipelines use the existing v2 questions and measured noise floors. Recorded setup metadata accompanies the evidence when available; the transcript role `agent` alone does not establish an agent loop.
 
 Two judgements per trial, a tab each, records in `judgements/` and `judgements-llm/`.
 

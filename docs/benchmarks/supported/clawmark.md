@@ -12,7 +12,7 @@ Office work over several days, across files, mail, calendar, Notion and Sheets.
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>100</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2604.23781">ClawMark: A Living-World Benchmark for Multi-Turn, Multi-Day, Multimodal Coworker Agents</a>, arXiv · 2026</td></tr>
-<tr><th>Needs, ports proven</th><td>nothing</td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>tools/<wbr>v1</code>, <code>agent.<wbr>conversation/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -46,7 +46,7 @@ Office work over several days, across files, mail, calendar, Notion and Sheets.
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `clawmark` | Original · OpenClaw · Any of your choice | `api_format`, `model_inputs`, `sandbox` |
+| `clawmark` | OpenClaw · Any of your choice | `api_format`, `model_inputs`, `sandbox` |
 
 ## Options
 
@@ -54,7 +54,7 @@ Office work over several days, across files, mail, calendar, Notion and Sheets.
 |---|---|---|---|
 | `api_format` | **`anthropic` (Anthropic Messages)**, `openrouter` (OpenAI Chat Completions) | The protocol OpenClaw calls the model with (API_FORMAT). | `original` |
 | `model_inputs` | **`text_image` (Text and images)**, `text` (Text only) | What OpenClaw may send the model (--model-inputs). | `original` |
-| `sandbox` | **`docker` (Docker)** | Where each task's containers run. | `original` |
+| `sandbox` | **`docker` (Docker)** | Where each task's containers run. | `original`, `yours` |
 
 | Option | Value | Refused without (`host`: the driver's machine; `embeddings`: a model the provider serves) |
 |---|---|---|
@@ -72,6 +72,7 @@ Office work over several days, across files, mail, calendar, Notion and Sheets.
 
 ## Upstream limitations
 
+- Journalist tasks 4 and 5 never get their day-2 database update: the container has no sqlite3.
 - 4 product management tasks (1, 3, 5, 7) have checkers that read Office files with packages ClawMark does not install: they find nothing in them.
 - The container image installs mcporter, the Notion server, caldav, Whisper and PyMuPDF at their latest versions: an image built later can differ.
 - An agent that does nothing scores 0.06 on the 3 tasks without accounts: some checkers pass when a file or a draft is left unchanged.
@@ -80,9 +81,9 @@ Office work over several days, across files, mail, calendar, Notion and Sheets.
 
 ## Nullius limitations
 
-- Only ClawMark's own OpenClaw runs it; no other agent yet.
+- Original uses OpenClaw's tools; other agents use MCP commands and image reads in the task's container.
 - Only the 3 tasks without accounts have been run here: the 97 others need accounts Nullius has not tested with.
-- A model served only over the Responses API does not run.
+- Original cannot use a model served only over the Responses API.
 
 ## Cite
 

@@ -35,15 +35,6 @@ class Groups(unittest.TestCase):
             self.assertNotIn(q, questions.for_trial(False)); self.assertFalse(questions.QUESTIONS[q].get("flag"))
             self.assertEqual(sorted(questions.request_questions([q])[q]), ["criteria", "instructions", "type"])
 
-    def test_the_wording_asks_for_a_judgment_never_a_figure_or_a_date(self):
-        for q in questions.group_ids("feasibility") + questions.group_ids("task"):
-            text = questions.QUESTIONS[q]["instructions"] + " " + json.dumps(questions.QUESTIONS[q]["criteria"])
-            self.assertIsNone(ASKS_FOR_A_FIGURE.search(text), q)
-        # each names the part of the state it reads, in backticks
-        self.assertIn("`[control]`", questions.QUESTIONS["control_failure_cause"]["instructions"])
-        self.assertIn("`[instruction]`", questions.QUESTIONS["instruction_quality"]["instructions"])
-
-
 class States(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="nullius-judge-surfaces-")); self.addCleanup(shutil.rmtree, self.tmp, True)

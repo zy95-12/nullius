@@ -2,9 +2,11 @@
   "schema": "nullius.benchmark/v1",
   "key": "webarena-infinity",
   "label": "WebArena-Infinity",
-  "summary": "Each task is one instruction in a generated web app. One of the upstream's browser agents works in the app; then the task's verifier reads the app's state.",
+  "summary": "Each task is one instruction in a generated web app. The selected agent works in the app through browser tools; then the task's own verifier reads its state.",
   "family": "agent",
-  "needs": [],
+  "needs": [
+    "agent.tools/v1"
+  ],
   "upstream": {
     "repository": "https://github.com/web-arena-x/webarena-infinity",
     "tested": "1ca77813bf8d8e4011aa3fb1f740f70d78bd522d",
@@ -16,7 +18,8 @@
       "{install}/.venv/bin/python",
       "{here}/driver.py",
       "{here}/agents.json",
-      "{install}/browsers"
+      "{install}/browsers",
+      "{here}/runner.py"
     ],
     "install": {
       "python": "3.12",
@@ -43,7 +46,11 @@
       "python3",
       "{here}/driver.py",
       "{here}/agents.json"
-    ]
+    ],
+    "participant": true,
+    "unit_end": true,
+    "deadline": true,
+    "task_given": true
   },
   "datasets": [
     {
@@ -215,6 +222,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "The upstream's own runner, run_eval_parallel.py, runs the chosen agent on the task: it starts the app, the agent works in a headless Chromium, then the task's verifier reads the app's state.",
       "reference_agent": "Browser Use",
       "models": [
@@ -313,7 +321,8 @@
       "default": "chromium",
       "setups": [
         "original",
-        "model"
+        "model",
+        "yours"
       ],
       "needs": {
         "chromium": {
@@ -382,5 +391,18 @@
         ]
       }
     }
+  },
+  "mcp_servers": {
+    "browser": {
+      "command": [
+        "{install}/.venv/bin/python"
+      ],
+      "summary": "browser-use's own direct MCP tools on the task's browser; setup names the standard's pipe and the worker's socket."
+    }
+  },
+  "limits": {
+    "scored_cuts": [
+      "time"
+    ]
   }
 }

@@ -49,7 +49,7 @@ TOOLS = {
     "get_leaderboard": ("The open workspace's agents that have a run, each over its labelled tasks by axis: Resolved, Mean score, "
                         "N, rank, coverage, pass^k and the runs read. Rows are compared on the tasks they all evaluated "
                         "(`shared`); `every` holds each row's own tasks, not comparable. `rows` is applied before scoring.",
-                        {"suite": dict(_S, description="KEY@VERSION: the board of one suite, over its tasks alone; each row's `suite` counts unsupported members as misses, `adjusted` over the tasks it fits"),
+                        {"suite": dict(_S, description="KEY@VERSION: the board of one suite, over its tasks alone; each row's `suite` counts unsupported members as misses, `adjusted` over the tasks it fits. Default: the suite the runs ran last; none: the whole board"),
                          "rows": dict(_LIST, description="row keys to compare; default: every row with an evaluated task"),
                          "every_task": dict(_B, description="ask the every-task view: never ranked"),
                          "hide_axes": _LIST,

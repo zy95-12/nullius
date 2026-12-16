@@ -410,6 +410,7 @@ class ImagesKept(unittest.TestCase):
             pulled.add(got)
             return got
         with mock.patch.object(container, "own_image", pull), mock.patch.object(container, "unusable", return_value=None), \
+                mock.patch.object(container, "present", return_value=False), \
                 mock.patch.object(container, "image_config", return_value={"workdir": "/", "path": "/bin"}), \
                 mock.patch.object(container, "Box", side_effect=[container.Unavailable("no start"), box]), \
                 mock.patch.object(container, "fetched", pulled.__contains__), \

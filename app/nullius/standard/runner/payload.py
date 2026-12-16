@@ -1,8 +1,8 @@
 """A standard runner snapshot made from this runtime and its effective catalogue.
 
-Only backend Python modules, definition documents and their local resources
-travel. The installation's neighbours, user configuration, licences and SSH
-keys are never inputs. Source checkouts and installed wheels use the same
+Only backend Python modules, definition documents, suites and their local
+resources travel. The installation's neighbours, user configuration, licences
+and SSH keys are never inputs. Source checkouts and installed wheels use the same
 content address, including executable bits; neither Git nor the viewer is
 needed on the target.
 """
@@ -33,6 +33,7 @@ _PRIVATE = {"credentials", "credentials.json", "secret", "secret.json", "secrets
             "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "node_modules", "__pycache__"}
 _KEY = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 _HERE = re.compile(r"\{here\}/([A-Za-z0-9_./-]+)")
+_NAMED = re.compile(r"[A-Za-z0-9_./-]{1,255}")
 
 
 def _safe(relative: str) -> bool:
@@ -136,18 +137,21 @@ def _dataset_resources(d: dict) -> set[str]:
 
 
 def _imports(root: Path, relative: str, content: bytes) -> set[str]:
-    """Follow local Python imports from a declared driver without sweeping its folder."""
+    """Follow local Python imports from a declared driver without sweeping its folder, and the entry's files its
+    code names by path (``HERE / "serve.py"``), started or read."""
     if not relative.endswith(".py"):
         return set()
     try:
         tree = ast.parse(content)
     except (SyntaxError, ValueError):
         return set()                  # Python itself reports invalid source when run
-    found = set()
+    found, named = set(), set()
     for node in ast.walk(tree):
         names = []
         base = Path(relative).parent
-        if isinstance(node, ast.Import):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and _NAMED.fullmatch(node.value):
+            named.update((origin / node.value).as_posix() for origin in (base, Path()))
+        elif isinstance(node, ast.Import):
             names = [n.name for n in node.names]
         elif isinstance(node, ast.ImportFrom):
             if node.level:
@@ -166,7 +170,7 @@ def _imports(root: Path, relative: str, content: bytes) -> set[str]:
                     r = (parent / "__init__.py").as_posix()
                     if _safe(r) and (root / r).is_file():
                         found.add(r)
-    return found
+    return found | {r for r in named if _safe(r) and _taken(root, r)}     # _safe first: no look outside the entry
 
 
 def _entry(root: Path, *, kit: bool = False) -> dict[str, tuple[bytes, int]]:
@@ -312,6 +316,24 @@ def build(cache: str, *, package: Path | None = None, catalogue: str | None = No
             if own:
                 contents["proofs.json"] = ((json.dumps(own, indent=2) + "\n").encode(), 0o644)
             files.update({f"catalogue/{kind}/{name}/{r}": value for r, value in contents.items()})
+    suites = {}
+    for catalogue_root in (bundled, user):
+        base = catalogue_root / "suites"
+        if base.is_symlink():
+            raise ValueError("catalogue folders cannot be symlinks")
+        if base.is_dir():
+            suites.update({e.name: e for e in sorted(base.iterdir()) if _KEY.fullmatch(e.name) and e.is_dir()
+                           and sorted(p.name for p in e.iterdir()) != ["__pycache__"]})
+    for name, entry in sorted(suites.items()):     # a suite: its suite.json and the task files its versions name
+        if entry.is_symlink():
+            raise ValueError("catalogue entries cannot be symlinks")
+        try:
+            versions = json.loads(_read(entry, "suite.json")[0])["versions"].values()
+            named = {"suite.json", *(str(v.get("tasks")) for v in versions)}
+        except (OSError, json.JSONDecodeError, TypeError, AttributeError, KeyError):
+            continue                                   # refused when read, so not sent as if it ran
+        files.update({f"catalogue/suites/{name}/{r}": _read(entry, r) for r in sorted(named)
+                      if _safe(r) and ((entry / r).is_symlink() or (entry / r).exists())})
     for bench, name in sets or ():
         try:
             task_sets.check_name(name)

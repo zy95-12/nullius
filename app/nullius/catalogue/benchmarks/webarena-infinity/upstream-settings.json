@@ -278,5 +278,45 @@
     "values": "the apps of the reported rates",
     "default": "ten apps",
     "nullius": "dataset:paper-apps"
+  },
+  {
+    "entry": "evaluation/agents.py:AgentRunner",
+    "setting": "external agent",
+    "values": [
+      "upstream agent",
+      "external agent"
+    ],
+    "default": "upstream agent",
+    "nullius": "fixed:external agent through AgentRunner - retains the upstream worker, reset and verifier"
+  },
+  {
+    "entry": "browser_use/mcp/server.py (a dependency, browser-use 0.11.9)",
+    "setting": "direct browser tools",
+    "values": [
+      "browser_navigate",
+      "browser_click",
+      "browser_type",
+      "browser_get_state",
+      "browser_scroll",
+      "browser_go_back",
+      "browser_list_tabs",
+      "browser_switch_tab",
+      "browser_close_tab"
+    ],
+    "default": "all direct browser tools",
+    "nullius": "fixed:the upstream MCP schemas and actions on the task browser - external agents use their own model"
+  },
+  {
+    "entry": "browser_use/mcp/server.py (a dependency, browser-use 0.11.9)",
+    "setting": "browser_extract_content, retry_with_browser_use_agent and session management",
+    "values": [
+      "browser_extract_content",
+      "retry_with_browser_use_agent",
+      "browser_list_sessions",
+      "browser_close_session",
+      "browser_close_all"
+    ],
+    "default": "all tools",
+    "nullius": "not offered - model-powered tools delegate to another model or agent; session management would replace the task browser"
   }
 ]

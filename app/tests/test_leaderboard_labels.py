@@ -172,7 +172,10 @@ class Projection(unittest.TestCase):
         self.assertEqual([(b["version"], b["n"], b["resolved"]) for b in cell["benchmarks"]], [("v1", 2, 0), ("v2", 1, 1)])
         self.assertEqual(got["rows"]["r"]["warnings"], [])
         # the ids of v1's task rules were not checked at v2: said, and counted only when asked
-        self.assertEqual(got["warnings"], ["shop v2: 3 task labels not checked at this version"])
+        self.assertEqual(got["warnings"], ["shop v2: 2 task labels not checked at this version"])
+        # a label a rule checked at v2 also gives is not one the board leaves out
+        also = labels.check({"schema": 1, "labels": RULES + [{"dataset": "retail", "checked": ["v2"], "tasks": ["a"], "axes": ["Safety"]}]}, BENCH)
+        self.assertEqual(projection.project(rows, BENCH, {"shop": also})["warnings"], ["shop v2: 1 task labels not checked at this version"])
         self.assertEqual(got["rows"]["r"]["every"]["axes"]["Safety"]["n"], 1)
         self.assertEqual(self.project(rows, unchecked="include")["rows"]["r"]["every"]["axes"]["Safety"]["n"], 2)
 

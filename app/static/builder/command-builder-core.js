@@ -18,9 +18,9 @@
   const kwargValue = value => typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_./-]*$/.test(value) && !/^(?:true|false|null|none|yes|no|on|off)$/i.test(value) ? value : JSON.stringify(value);
   const parameters = () => schema.parameters;
   // Error step numbers match nullius/providers.py.
-  // Setup is a reserved position in saved drafts; the Agent step selects setups, agents and checks.
+  // The old Setup position stays reserved in saved drafts; the visible Setup step selects participants.
   // The benchmark first, then what runs it: a runner is only a choice when the benchmark has both.
-  const STEPS = ['Benchmark', 'Runner', 'Dataset', 'Setup', 'Agent', 'Model', 'Limits', 'Where', 'Review'];
+  const STEPS = ['Benchmark', 'Runner', 'Dataset', 'Setup', 'Setup', 'Model', 'Limits', 'Where', 'Review'];
   const STEP = {benchmark: 0, runner: 1, dataset: 2, setup: 3, agent: 4, model: 5, limits: 6, where: 7, review: 8};
   const runners = () => schema.runners || [{key: 'harbor', label: 'Harbor', builtin: true}];
   // Unsupported runners use the server's rejection message.
@@ -47,14 +47,15 @@
     const b = standardBench(r);
     if (!b) return [];
     const why = standard().fits[r.benchmark] || standard().fits[b.key] || {};
+    const ways = (standard().ways || {})[r.benchmark] || (standard().ways || {})[b.key] || {};
     const controls = (b.controls || []).map(c => ({key: c.key, label: c.label, summary: c.from, protocol: 'no agent', source: c.source,
-      version: '', offers: [], proven: {}, options: {}, control: true, why: []}));
+      version: '', offers: [], kits: {}, options: {}, control: true, why: []}));
     // its setups (recipe.py, _bench_page): the benchmark as published, run by its own code - beside the agents or Modules;
     // a benchmark with agents of its own runs them in its Original setup instead, first among the agents
     const own = ownAgentsOf(b).map(o => ({...o, why: why[o.key] || [], setup: true, own: true}));
-    const setups = own.length ? [] : (b.setups || []).map(x => ({...x, protocol: 'its own code', version: '', offers: [], proven: {}, options: {}, setup: true, why: []}));
+    const setups = own.length ? [] : (b.setups || []).map(x => ({...x, protocol: 'its own code', version: '', offers: [], kits: {}, options: {}, setup: true, why: []}));
     const rest = b.family === 'agent' ? standard().agents.filter(o => o.benchmark !== b.key).concat(b.suite ? standard().modules : []) : standard().modules;
-    return own.concat(rest.map(o => ({...o, why: why[o.key] || []})), setups, controls);
+    return own.concat(rest.map(o => ({...o, why: why[o.key] || [], ways: ways[o.key]})), setups, controls);
   }
   // the chosen ones of a benchmark's own agents, and what each choice runs as: its own agent, its Original setup
   const ownChosen = r => ownAgentsOf(standardBench(r)).filter(a => chosenOf(r).includes(a.key));
@@ -62,16 +63,25 @@
   // A control that calls no model at all - on a benchmark with no judge - needs no key to run.
   // The agents, Modules and controls a standard recipe runs, each its own job of the one run.
   const chosenOf = r => Array.isArray(r.others) ? r.others : (r.other ? [r.other] : []);
+  // a ref from before its version was renamed (recipe.py, _other_page: was) still names that version
+  const renamed = k => ([...standard().agents, ...standard().modules].find(o => (o.was || []).includes(k)) || {key: k}).key;
+  // Every unit of the benchmark needs a container while an agent or Module runs (recipe.py, needs_container): its
+  // recipe runs in one, never on local processes, where those units are recorded as not run.
+  const containerOnly = r => { const envs = Object.values((standardBench(r) || {}).environments || {});
+    return envs.length > 0 && !envs.some(e => e.local_ok) && standardOthers(r).some(o => chosenOf(r).includes(o.key) && !o.control && !o.setup); };
+  const keepContainer = r => { if (containerOnly(r) && (r.backend || 'local') === 'local') r.backend = 'container'; return r; };
   // A participant ticked or unticked; the selected version's procedure is one of them, on by default and back when
   // none is left.
-  function toggleParticipant(r, key) {
+  function toggleParticipant(r, key, ways) {
     const current = chosenOf(r), removing = current.includes(key);
     r.others = removing ? current.filter(k => k !== key) : [...current, key];
     const b = standardBench(r);
     if (!r.others.length && !ownAgentsOf(b).length && (b.setups || []).some(s => s.key === 'original')) r.others = ['original'];
     delete r.other;
     if (r.options) delete r.options[key];
-    return keepDefaultProvider(r);
+    const o = standardOthers(r).find(o => o.key === key), preferred = (ways || o?.ways || [])[0];
+    if (!removing && o?.options?.way && preferred) r.options = {...r.options, [key]: {way: preferred}};
+    return keepDefaultProvider(keepContainer(r));
   }
   // The datasets a standard recipe runs: each with each choice, a job each; dataset also accepts one key.
   const datasetsOf = r => Array.isArray(r.datasets) ? r.datasets : (r.dataset ? [r.dataset] : []);
@@ -117,7 +127,7 @@
     return r;
   }
   // the phases of a unit whose time limit a standard recipe may force (run.py TIMEOUT_PHASES)
-  const STANDARD_PHASES = [['setup', 'Environment setup'], ['image', 'Image pull or build'], ['agent', 'Agent'], ['verify', 'Verifier'], ['score', 'Score']];
+  const STANDARD_PHASES = [['setup', 'Environment setup'], ['image', 'Image pull or build'], ['agent', 'Execution'], ['verify', 'Verifier'], ['score', 'Score']];
   // Served by (recipe.py, served_by): on OpenRouter, the serving providers each model field pins, in the order they are
   // tried; a field per model the run calls - the model, the user simulator's and the judge's when the benchmark has them.
   const SERVED_ROLES = ['model', 'simulator', 'judge'];
@@ -219,7 +229,8 @@
     if (was !== b) { delete r.task_sets; delete r.start_with; }
     r.benchmark = key;
     const kept = same ? datasetsOf(r).filter(id => b.datasets.some(d => d.id === id)) : [];
-    r.datasets = b.suite ? b.datasets.map(d => d.id) : kept.length ? kept : [b.datasets[0].id];     // a suite: every member
+    r.datasets = b.suite ? (same && (Array.isArray(r.datasets) || r.dataset) ? kept : b.datasets.map(d => d.id))
+      : kept.length ? kept : [b.datasets[0].id];
     delete r.dataset;
     keepTaskSets(r);
     keepStartWith(r);
@@ -231,11 +242,16 @@
     delete r.other;
     if (!r.others.length && first) r.others = [first.key];
     r.options = Object.fromEntries(Object.entries(r.options || {}).filter(([k, v]) => r.others.includes(k) && v && typeof v === 'object'));   // options are each agent's own
+    for (const o of fitting.filter(o => r.others.includes(o.key))) {
+      const preferred = (o.ways || [])[0];
+      if (o.options?.way && preferred && preferred !== o.options.way.default && r.options[o.key]?.way === undefined)
+        r.options[o.key] = {...r.options[o.key], way: preferred};
+    }
     if (r.bench_options) r.bench_options = ownOptions(b, r.bench_options);
     if (r.bench_options && ownAgentsOf(b).length) delete r.bench_options.agent;     // each own agent is its own choice
     if (r.network_allow) keepPresets(r);
     if (was !== b || r.name === 'standard-experiment') { r.name = b.key + '-experiment'; r.title = b.label + ' experiment'; }
-    return keepDefaultProvider(r);
+    return keepDefaultProvider(keepContainer(r));
   }
   // A benchmark whose lists name the list they are cut from (``subset_of``): the dataset a list is drawn under, its
   // own id for one cut from none. A choice of another list of that dataset takes the place of the one chosen, its task
@@ -295,7 +311,7 @@
     const sets = Array.isArray(raw.datasets) ? raw.datasets.filter(k => typeof k === 'string') : typeof raw.dataset === 'string' && raw.dataset ? [raw.dataset] : null;
     // The builder chooses one list per dataset family; report any saved choices it drops.
     const b = standardBench(r), seen = new Set();
-    if (sets && sets.length) r.datasets = [...new Set(sets)].filter(id => { const w = wholeOf(b, id); return !seen.has(w) && seen.add(w); });
+    if (sets && (sets.length || b?.suite)) r.datasets = [...new Set(sets)].filter(id => { const w = wholeOf(b, id); return !seen.has(w) && seen.add(w); });
     if (notes && sets) {
       const dropped = [...new Set(sets)].filter(id => !r.datasets.includes(id));
       if (dropped.length) notes.push('Removed ' + dropped.map(id => (b.datasets.find(d => d.id === id) || {}).label || id).join(', ') + ': choose one list per dataset.');
@@ -303,7 +319,7 @@
     if (raw.task_sets && typeof raw.task_sets === 'object' && !Array.isArray(raw.task_sets)) { r.task_sets = {...raw.task_sets}; keepTaskSets(r); }
     if (raw.start_with && typeof raw.start_with === 'object' && !Array.isArray(raw.start_with)) { r.start_with = {...raw.start_with}; keepStartWith(r); }
     const picked = Array.isArray(raw.others) ? raw.others.filter(k => typeof k === 'string') : typeof raw.other === 'string' && raw.other ? [raw.other] : null;
-    if (picked) r.others = [...new Set(picked)];
+    if (picked) r.others = [...new Set(picked.map(renamed))];
     if (Array.isArray(raw.where) && raw.where.length && raw.where.every(w => typeof w === 'string')) r.where = raw.where.length > 1 ? [...raw.where] : raw.where[0];
     if (['local', 'container', 'docker', 'boat'].includes(raw.backend)) r.backend = raw.backend === 'docker' ? 'container' : raw.backend;   // docker: its earlier name
     if (['small', 'default', 'large', 'xlarge'].includes(raw.boat_size)) r.boat_size = raw.boat_size;
@@ -330,7 +346,7 @@
       const words = o => Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === 'string'));
       const flat = !Object.values(raw.options).some(v => v && typeof v === 'object');
       r.options = flat ? (r.others.length === 1 ? {[r.others[0]]: words(raw.options)} : {})
-        : Object.fromEntries(Object.entries(raw.options).filter(([k, v]) => r.others.includes(k) && v && typeof v === 'object').map(([k, v]) => [k, words(v)]));
+        : Object.fromEntries(Object.entries(raw.options).map(([k, v]) => [renamed(k), v]).filter(([k, v]) => r.others.includes(k) && v && typeof v === 'object').map(([k, v]) => [k, words(v)]));
     }
     if (PROVIDERS.includes(raw.provider)) r.provider = raw.provider;
     keepEndpoint(r, raw);
@@ -425,7 +441,7 @@
   }
   // Where a run started here can go: the providers whose key - for an OpenAI-compatible endpoint, its URL, the key
   // being optional - is set in Settings (schema.credentials, runners.available), in the order the Model step prefers
-  // them. With none, every provider stays visible. A schema that does not say (a test's) is
+  // them. With none, the Model step lists none. A schema that does not say (a test's) is
   // checked by the server alone.
   const PROVIDER_LABEL = Object.fromEntries(PROVIDERS.map(p => [p, PROVIDER_INFO[p].label]));
   const PROVIDER_NEEDS = Object.fromEntries(PROVIDERS.map(p => [p, PROVIDER_INFO[p].needs]));
@@ -440,18 +456,19 @@
   const available = () => ((schema.credentials || {}).available || []).filter(p => PROVIDERS.includes(kindOf(p)));
   const firstAvailable = (offered, otherwise) => available().find(p => offered.includes(p)) || otherwise;
   // A new standard recipe's provider until the person chooses one: the first set that serves its benchmark and
-  // participants, chosen again only when a change leaves it unset or unable to serve them. A choice, or a recipe
-  // read back, keeps its own.
+  // participants (none set, the first that serves them, whose key Run then asks for), chosen again only when a change
+  // leaves it unset or unable to serve them. A choice, or a recipe read back, keeps its own.
   const unpicked = new WeakSet();
   function keepDefaultProvider(r) {
     if (!unpicked.has(r)) return r;
-    const offered = providersOf(r), have = available().filter(c => offered.includes(kindOf(c)));
-    if (have.length && !have.includes(choiceOf(r))) { setChoice(r, have[0]); unpicked.add(r); }
+    const offered = providersOf(r), set = available(), have = set.filter(c => offered.includes(kindOf(c)));
+    const pool = have.length ? have : set.length || !schema.credentials ? [] : offered;
+    if (pool.length && !pool.includes(choiceOf(r))) { setChoice(r, pool[0]); unpicked.add(r); }
     return r;
   }
   // What each part of a run that calls the model speaks: a Harbor run chats, a benchmark's own scripts their setup's
   // apis, an agent of the standard its definition's apis. A provider is offered when it may serve every part. A judge
-  // speaks chat too, on its own provider or, Same as agent, on the agent's (blockedRole).
+  // speaks chat too, on its own provider or, Same as main model, on the agent's (blockedRole).
   function consumersOf(r) {
     if (!isStandard(r)) return [['chat']];
     const b = standardBench(r), all = standard().agents.concat(standard().modules);
@@ -528,6 +545,7 @@
     if (have.includes(p)) return '';
     if (agentUnserved(r, p))
       return labelOf(p) + ' does not serve what this recipe\'s agent speaks. Choose ' + or(offered.map(labelOf)) + at + '.';
+    if (!available().length) return 'Add a model provider in Settings to run it.';
     if (!have.length) return 'Run needs a model key, and none is set in Settings: set ' + or(offered.map(x => PROVIDER_NEEDS[x])) + ' there.';
     if (((schema.credentials || {}).broken || []).includes(p))
       return 'This recipe runs on ' + labelOf(p) + ', and its URL in Settings holds a credential or is not an http(s) URL. Put the key in the Key field in Settings.';
@@ -604,7 +622,7 @@
   // selected tasks declare. The catalogue records those declarations where a
   // real run has shown them (phase timeout_sec on the feed ÷ the run's
   // multiplier); a benchmark without a recording gets no numbers, only the rule.
-  const PHASES = [['env_setup', 'Environment setup'], ['agent_setup', 'Agent setup'], ['agent_run', 'Agent'], ['verify', 'Verifier']];
+  const PHASES = [['env_setup', 'Environment setup'], ['agent_setup', 'Agent setup'], ['agent_run', 'Execution'], ['verify', 'Verifier']];
   function declaredTimeouts(r) {
     const t = schema.benchmarks.find(b => b.key === r.benchmark)?.timeouts;
     return t && PHASES.every(([k]) => Number.isFinite(Number(t[k])) && Number(t[k]) > 0) ? t : null;
@@ -882,7 +900,7 @@
       [STEP.runner, 'Runner', 'Harbor'],
       [exe.kind === 'development' ? STEP.limits : STEP.runner, 'Harbor', exe.kind === 'path' ? 'not chosen' : exe.label],
       [STEP.dataset, 'Dataset', r.source + ' · ' + (r.source === 'generate' ? r.path : r.source === 'local' ? r.path : r.dataset)],
-      [STEP.agent, 'Agents', r.agents.map(label).join(', ')],
+      [STEP.agent, 'Setup', r.agents.map(label).join(', ')],
       [STEP.model, 'Model', needsCredentials(r) ? (r.benchmark === 'tau3-bench' && r.userModel && r.userModel !== r.model ? (r.model ? agentModel(r) + ' · customer ' : 'customer ') + bareModel(r.userModel) : agentModel(r, r.model || r.userModel)) : 'No model required'],
       [STEP.limits, 'Scope', scopeText(r) + ' · ' + r.concurrency + ' concurrent'],
       [STEP.where, 'Where', whereLabel(r)]];
@@ -1013,18 +1031,28 @@
     return {recipe: r, notes: ['Opened from job “' + like.job + '”, as it recorded itself. Run gives it a new name.',
       ...(lost.length ? ['Not carried: ' + lost.join('; ') + '.'] : []), ...notes]};
   }
+  // ?others=nop,oracle&limit=1 (First steps' free check): those of them the benchmark takes, kept while another one
+  // chosen takes them too, and the task limit.
+  function withOthers(r, query) {
+    const others = String(query.others || '').split(',').filter(Boolean);
+    if (others.length) { r.others = [...new Set(others)]; setStandardBenchmark(r, r.benchmark); }
+    if (/^[1-9][0-9]*$/.test(query.limit || '')) r.limit = Number(query.limit);
+    return r;
+  }
   function prefill(query) {
     // ?standard=<benchmark>[&other=<agent or Module>]: the standard's recipe for that pair (the Agents and Modules pages link here).
     if(query.standard) {
-      const r = createStandard(query.standard, query.other || '');
+      const other = renamed(query.other || ''), r = createStandard(query.standard, other);
+      // &way=cli: from the CLI side of an agent's page, its CLI drives it
+      if (query.way === 'cli' && r.others.includes(other)) r.options[other] = {...(r.options[other] || {}), way: 'cli'};
       if ((standardBench(r)?.datasets || []).some(d => d.id === query.dataset)) {
         r.datasets = [query.dataset];
         if (query.set) setTaskSet(r, query.dataset, query.set);
       }
-      return r;
+      return withOthers(r, query);
     }
     // nothing asked for: the Nullius runner, chosen first; a Harbor recipe comes from its own card
-    if(!query.agent&&!query.dataset&&!query.model&&!query.n_tasks&&standard().benchmarks.length)return createStandard();
+    if(!query.agent&&!query.dataset&&!query.model&&!query.n_tasks&&standard().benchmarks.length)return withOthers(createStandard(), query);
     const r=create(), known=schema.agents.find(a=>[a.id,a.arg,a.label].includes(query.agent))||(query.agent&&schema.agents.find(a=>String(a.arg||'').includes(':')&&String(a.arg).split(':').pop()===query.agent));
     if(query.model)adoptModel(r,PROVIDER_PREFIX.test(query.model)?'':r.provider,query.model);
     if(known)r.agents=[known.id];
@@ -1055,7 +1083,7 @@
   // The page keeps what is on screen as a draft in the browser. Pure halves:
   // the page owns the storage. A draft does not come back when the page was
   // opened for something else - a prefill from a run, or a run's own recipe.
-  const OPENED_FOR = ['run','like','saved','dataset','model','agent','n_tasks','standard','other'];
+  const OPENED_FOR = ['run','like','saved','dataset','model','agent','n_tasks','standard','other','others','limit'];
   function packDraft(state) {
     return JSON.stringify({version: 1, at: new Date().toISOString(), recipe: state.recipe, step: state.step, steps: STEPS.length, first: 'benchmark', tab: state.tab, saved: state.saved || ''});
   }
@@ -1078,5 +1106,5 @@
   // A recipe nobody changed: Start over has nothing to ask about. A new one, or that one as a reloaded draft holds it
   // (fromJSON fills in what a new one leaves out). The page's own values are compared as they are: reading would drop the bad ones.
   const atDefaults = r => { const s = JSON.stringify(r); return s === JSON.stringify(prefill({})) || s === JSON.stringify(fromJSON(prefill({}))); };
-  return {setTaskSet,keepTaskSets,setStartWith,keepStartWith,networkPresets,nestedDatasets,wholeOf,swapDataset,STANDARD_PHASES,STEPS,STEP,runners,RUNNER_GONE,isStandard,standard,standardBase,standardBench,standardOthers,ownAgentsOf,ownChosen,runsOf,standardKeyless,paperModels,paperListed,paperOffered,leaderboard,setModelChoice,servedRoles,servedList,setServed,reasoningRoles,setReasoning,LEVEL_NAMES,addServed,removeServed,setModelOf,servedModelOf,servedKey,servedCompiled,servedRow,stepShown,refusedPart,chosenOf,toggleParticipant,datasetsOf,judgeOf,whereList,machineLabel,createStandard,setStandardBenchmark,openingStep,runnersOf,runnerFor,benchKey,whereLabel,create,benchmarks,routeBlocker,dataset,sources,setBenchmark,parameters,scopes,validate,compile,runnable,fromJSON,fromJob,prefill,atDefaults,deleteAsk,review,copy,packDraft,unpackDraft,adapterPath,taskCount,PROVIDERS,PROVIDER_LABEL,PROVIDER_NEEDS,available,labelOf,needsOf,choiceOf,setChoice,providersOf,recipeProvider,providerBlocker,unservedBlocker,unsaidBlocker,blockedProvider,roleChoiceOf,setRoleChoice,roleProvidersOf,ownRole,providerOf,bareModel,settleModel,agentModel,quote:q,path,defaults,needsCredentials,credentialBindings,declaredTimeouts,effectiveTimeouts,setPhaseMinutes,PHASES,harborExecutable,harborPin,harborProblem,harborKey,harborRepoUrl,harborLabel,repoLabel,agents,mergeAgents,setScanned,COMMON,agentById};
+  return {setTaskSet,keepTaskSets,setStartWith,keepStartWith,networkPresets,nestedDatasets,wholeOf,swapDataset,STANDARD_PHASES,STEPS,STEP,runners,RUNNER_GONE,isStandard,standard,standardBase,standardBench,standardOthers,ownAgentsOf,ownChosen,runsOf,standardKeyless,paperModels,paperListed,paperOffered,leaderboard,setModelChoice,servedRoles,servedList,setServed,reasoningRoles,setReasoning,LEVEL_NAMES,addServed,removeServed,setModelOf,servedModelOf,servedKey,servedCompiled,servedRow,stepShown,refusedPart,chosenOf,toggleParticipant,containerOnly,keepContainer,datasetsOf,judgeOf,whereList,machineLabel,createStandard,setStandardBenchmark,openingStep,runnersOf,runnerFor,benchKey,whereLabel,create,benchmarks,routeBlocker,dataset,sources,setBenchmark,parameters,scopes,validate,compile,runnable,fromJSON,fromJob,prefill,atDefaults,deleteAsk,review,copy,packDraft,unpackDraft,adapterPath,taskCount,PROVIDERS,PROVIDER_LABEL,PROVIDER_NEEDS,available,labelOf,needsOf,choiceOf,setChoice,providersOf,recipeProvider,providerBlocker,unservedBlocker,unsaidBlocker,blockedProvider,roleChoiceOf,setRoleChoice,roleProvidersOf,ownRole,providerOf,bareModel,settleModel,agentModel,quote:q,path,defaults,needsCredentials,credentialBindings,declaredTimeouts,effectiveTimeouts,setPhaseMinutes,PHASES,harborExecutable,harborPin,harborProblem,harborKey,harborRepoUrl,harborLabel,repoLabel,agents,mergeAgents,setScanned,COMMON,agentById};
 });

@@ -45,16 +45,16 @@
 <path d="M168,430 L204,430 Q212,430 212,422 L212,412 Q212,404 220,404 L240,404" fill="none" stroke="#36577d" marker-end="url(#builder-stages-accent)" class="arrow accent"/>
 <rect x="24" y="24" width="144" height="36" rx="6" fill="#f7f8fa" class="paper"/>
 <rect x="24" y="24" width="144" height="36" rx="6" fill="#ffffff" stroke="#25282e" class="box"/>
-<text x="96" y="46" text-anchor="middle" class="name">Runner</text>
+<text x="96" y="46" text-anchor="middle" class="name">Benchmark</text>
 <rect x="24" y="80" width="144" height="36" rx="6" fill="#f7f8fa" class="paper"/>
 <rect x="24" y="80" width="144" height="36" rx="6" fill="#ffffff" stroke="#25282e" class="box"/>
-<text x="96" y="102" text-anchor="middle" class="name">Benchmark</text>
+<text x="96" y="102" text-anchor="middle" class="name">Runner</text>
 <rect x="24" y="136" width="144" height="36" rx="6" fill="#f7f8fa" class="paper"/>
 <rect x="24" y="136" width="144" height="36" rx="6" fill="#ffffff" stroke="#25282e" class="box"/>
 <text x="96" y="158" text-anchor="middle" class="name">Dataset</text>
 <rect x="24" y="192" width="144" height="36" rx="6" fill="#f7f8fa" class="paper"/>
 <rect x="24" y="192" width="144" height="36" rx="6" fill="#ffffff" stroke="#25282e" class="box"/>
-<text x="96" y="214" text-anchor="middle" class="name">Agent</text>
+<text x="96" y="214" text-anchor="middle" class="name">Setup</text>
 <rect x="24" y="248" width="144" height="36" rx="6" fill="#f7f8fa" class="paper"/>
 <rect x="24" y="248" width="144" height="36" rx="6" fill="#ffffff" stroke="#25282e" class="box"/>
 <text x="96" y="270" text-anchor="middle" class="name">Model</text>

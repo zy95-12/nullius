@@ -359,6 +359,25 @@ class TheRelay(WithUpstream):
                 self.assertEqual(without_new(c["reply"]), relay.read_reply("/chat/completions", body, streamed))
                 self.assertIsNone(relay.failure(r.calls("u0")))
 
+    def test_an_error_inside_a_200_keeps_the_providers_reason_and_code(self):
+        """OpenRouter's error chunk nests the provider's reason in ``metadata.raw``, JSON or text, and its code in
+        ``metadata.provider_code``: the call's error keeps both, the reason after the message, within its cap. The
+        relay's key is cut out first: the cap would leave its first part."""
+        r = self.relay(model="m-run", key=KEY)
+        why = "Invalid schema for function 'shell': array schema missing items."
+        for raw, said in ((json.dumps({"error": {"message": why, "type": "invalid_request_error"}}, indent=2), why),
+                          (why.replace(" array", "\n  array"), why), ("x" * 1000, "x" * 1000),
+                          ("y" * 95 + KEY + " z" * 400, "y" * 95 + "[REDACTED]" + " z" * 400)):      # the key across the cut
+            with self.subTest(raw=raw[:20]):
+                meta = {"raw": raw, "provider_name": "OpenAI", "provider_code": "invalid_function_parameters", "error_type": "provider_error"}
+                Upstream.next = (200, "text/event-stream", sse(
+                    {"id": "c1", "provider": "OpenAI", "choices": [{"index": 0, "delta": {"content": "part"}}]},
+                    {"id": "c1", "error": {"code": 502, "message": "Provider returned error", "metadata": meta},
+                     "choices": [{"index": 0, "delta": {"content": ""}, "finish_reason": "error"}]}))
+                post(r.url("u0") + "/chat/completions", body_for("/chat/completions", True))
+                self.assertEqual(r.calls("u0")[-1]["reply"]["error"], {"code": 502, "provider_code": "invalid_function_parameters",
+                                                                       "message": relay._cut("Provider returned error: " + said, 500)})
+
     def test_the_routing_facts_are_asked_of_openrouter_alone_and_always_as_enabled(self):
         meta = json.dumps(dict({k: v for k, v in CHAT.items() if k != "provider"},
                                openrouter_metadata=routing_facts("Prov A", "Prov X"))).encode()

@@ -12,7 +12,7 @@ Personal-assistant tasks over mock services, the web, media and a sandbox.
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>300</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2604.06132">Claw-Eval: Towards Trustworthy Evaluation of Autonomous Agents</a>, arXiv · 2026</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>tools/<wbr>v1</code>, <code>agent.<wbr>conversation/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>tools/<wbr>v1</code>, <code>agent.<wbr>conversation/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -33,7 +33,7 @@ Personal-assistant tasks over mock services, the web, media and a sandbox.
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `claw-eval` | Original · Claw-Eval agent · Like the paper, Like the leaderboard or Any of your choice | `input_modalities`, `reasoning_effort`, `reasoning_field`, `sandbox`, `temperature` |
+| `claw-eval` | Claw-Eval agent · Like the paper, Like the leaderboard or Any of your choice | `input_modalities`, `reasoning_effort`, `reasoning_field`, `sandbox`, `temperature` |
 
 ## Options
 

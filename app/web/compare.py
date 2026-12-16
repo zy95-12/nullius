@@ -11,7 +11,7 @@ from nullius.compare import cli as compare_cli
 from nullius.runs import classify, failure_analysis, parse
 from nullius.runs import verifier
 from nullius import charts as figures
-from nullius import workspace
+from nullius import NO_VALUE, workspace
 
 from .core import app
 from . import shared
@@ -19,7 +19,7 @@ from . import filters
 
 
 def _dash(value, suffix=""):
-    return "—" if value in (None, "") else f"{value}{suffix}"
+    return NO_VALUE if value in (None, "") else f"{value}{suffix}"
 
 
 # Every cost this application shows is priced by the agent from its price
@@ -28,7 +28,7 @@ def _dash(value, suffix=""):
 # name, and a run whose agent priced nothing shows a dash, not a free run.
 COST_LABEL = "Cost (estimated)"
 COST_HINT = ("An estimate: priced by the agent from its price table over the recorded usage, "
-             "not a figure from the provider. — where the agent recorded none")
+             f"not a figure from the provider. {NO_VALUE} where the agent recorded none")
 
 
 def _trial_stats(t):
@@ -108,7 +108,7 @@ def _ratio(part, whole):
 
 
 # A difference's unit, as each row reads it.
-COUNT, SCORE, MINUTES = str, "{:.2f}".format, "{:.0f}m".format
+COUNT, SCORE, MINUTES = str, "{:.2f}".format, filters._runtime
 POINTS = lambda d: f"{d * 100:.0f} pp"
 
 
@@ -132,7 +132,7 @@ def summary_rows(jobs, baseline=True):
     under ``baseline``, each column's difference from the first.
 
     Control runs (oracle/nop) are excluded from every ranking, and their token
-    and cost cells render a real 0 rather than the "—" used for a missing
+    and cost cells render a real 0 rather than the "–" used for a missing
     measurement.
     """
     controls = [j.is_control for j in jobs]
@@ -157,7 +157,7 @@ def summary_rows(jobs, baseline=True):
     # score - over every part when a trial is scored on its parts - and a run
     # with a score and no pass or fail has nothing solved to count.
     scored = [
-        row("mean_score", "Mean score", ["—" if j.mean_score is None else f"{j.mean_score:.2f}" for j in jobs],
+        row("mean_score", "Mean score", [NO_VALUE if j.mean_score is None else f"{j.mean_score:.2f}" for j in jobs],
             [j.mean_score for j in jobs], "higher",
             "The mean of the benchmark's own score, over every part scored when a trial is scored on its parts", unit=SCORE),
     ] if any(j.mean_score is not None for j in jobs) else []
@@ -175,12 +175,12 @@ def summary_rows(jobs, baseline=True):
             groups.setdefault(g["group"], None)
     for g in groups:
         means = [next((x["mean"] for x in j.score_by_group if x["group"] == g), None) for j in jobs]
-        scored.append(row("score_" + re.sub(r"\W+", "_", str(g).lower()), f"{by.capitalize()} {g}", ["—" if m is None else f"{m:.2f}" for m in means], means, "higher",
+        scored.append(row("score_" + re.sub(r"\W+", "_", str(g).lower()), f"{by.capitalize()} {g}", [NO_VALUE if m is None else f"{m:.2f}" for m in means], means, "higher",
                           f"The mean score of the parts with {by} {g}", unit=SCORE))
     cached = [_ratio(j.total_cache_tokens, j.total_input_tokens) for j in jobs]
     # how fast each column's model answered, over the calls of its trials: a row where one measured it
     timed, names = [compare_cli.latency_of(j) for j in jobs], {key: label for key, label, _ in parse.LATENCY}
-    latency = [row(name, f"{names[key]} {stat}", ["—" if t[name] is None else parse.lasted(t[name]) for t in timed],
+    latency = [row(name, f"{names[key]} {stat}", [NO_VALUE if t[name] is None else parse.lasted(t[name]) for t in timed],
                    [t[name] for t in timed], "lower", unit=parse.lasted)
                for name, key, stat in compare_cli.LATENCY if any(t[name] is not None for t in timed)]
     # a count only where the benchmark reads held tests, as the Runs page shows it
@@ -189,7 +189,7 @@ def summary_rows(jobs, baseline=True):
         *group("Outcomes", [row("trials", "Trials", [len(j.trials) for j in jobs], unit=COUNT, values=[len(j.trials) for j in jobs])]),
         *group("Score", scored),
         *group("Outcomes", [
-            row("solved", "Solved", ["—" if j.scored_only else f"{j.n_resolved}/{len(j.trials)}" for j in jobs],
+            row("solved", "Solved", [NO_VALUE if j.scored_only else f"{j.n_resolved}/{len(j.trials)}" for j in jobs],
                 [None if j.scored_only else j.n_resolved for j in jobs], "higher", unit=COUNT),
             row("raw_rate", "Raw rate", [filters._pct(j.raw_solve_rate) for j in jobs],
                 [j.raw_solve_rate for j in jobs], "higher", "Solved ÷ all trials", unit=POINTS),
@@ -199,7 +199,7 @@ def summary_rows(jobs, baseline=True):
             row("infra_errors", "Infra errors", [j.n_infra for j in jobs],
                 [j.n_infra for j in jobs], "lower",
                 "Trials that never got a fair attempt", unit=COUNT),
-            row("broke_tests", "Broke tests", ["—" if n is None else n for n in broke],
+            row("broke_tests", "Broke tests", [NO_VALUE if n is None else n for n in broke],
                 broke, "lower",
                 "Patches that broke previously-passing tests", unit=COUNT),
         ]),
@@ -228,7 +228,7 @@ def summary_rows(jobs, baseline=True):
             row("cost", COST_LABEL, [filters._usd(j.total_cost_usd, k) for j, k in zip(jobs, kinds)],
                 [j.total_cost_usd for j in jobs], "lower", COST_HINT, allow_single=True, unit=filters._usd),
             row("wall_time", "Wall time",
-                [f"{j.duration_min:.0f}m" if j.duration_min else "—" for j in jobs],
+                [filters._runtime(j.duration_min) if j.duration_min else NO_VALUE for j in jobs],
                 [j.duration_min for j in jobs], "lower", unit=MINUTES),
         ]),
         *group("Latency", latency),
@@ -239,7 +239,7 @@ def compare_detail(row, jobs):
     """Line up the same measurements across each run's trial for one task.
 
     Returns {"rows": [{label, hint, cells, classes}], "files": [...],
-    "broke": [...]}, with "—" wherever a run didn't cover the task. *jobs* is
+    "broke": [...]}, with "–" wherever a run didn't cover the task. *jobs* is
     the matching run per column, needed to tell a control (real zeros, never
     ranked) from an agent that simply failed to report.
     """
@@ -250,20 +250,20 @@ def compare_detail(row, jobs):
     field = partial(_row, exclude=controls)
 
     def fmt_time(t):
-        return "—" if t is None or t.dur_agent is None else filters._secs(t.dur_agent)
+        return NO_VALUE if t is None or t.dur_agent is None else filters._secs(t.dur_agent)
 
     def fmt_phase(t):
-        return "—" if t is None else f"{filters._secs(t.dur_env)} / {filters._secs(t.dur_verifier)}"
+        return NO_VALUE if t is None else f"{filters._secs(t.dur_env)} / {filters._secs(t.dur_verifier)}"
 
     def fmt_tests(t, attr_pass, attr_fail):
         if t is None:
-            return "—"
+            return NO_VALUE
         good, bad = getattr(t, attr_pass), getattr(t, attr_fail)
-        return "—" if not (good or bad) else f"{good} passed, {bad} failed"
+        return NO_VALUE if not (good or bad) else f"{good} passed, {bad} failed"
 
     def fmt_cats(s):
         if not s.get("cats"):
-            return "—"
+            return NO_VALUE
         order = ("lookup", "change", "search", "read", "edit", "execute", "other")
         parts = [f"{k} {s['cats'][k]}" for k in order if s["cats"].get(k)]
         return " · ".join(parts)
@@ -271,7 +271,7 @@ def compare_detail(row, jobs):
     def fmt_first_edit(s):
         b = s.get("beh")
         if not b or b.first_edit_call is None:
-            return "—"
+            return NO_VALUE
         out = f"call {b.first_edit_call}"
         if b.time_to_first_edit is not None:
             out += f" · {filters._secs(b.time_to_first_edit)}"
@@ -301,9 +301,9 @@ def compare_detail(row, jobs):
                   "Tests that had to keep passing; failures here are regressions"))
 
     rows = [
-        field("Outcome", [t.outcome_label if t else "—" for t in row],
+        field("Outcome", [t.outcome_label if t else NO_VALUE for t in row],
              [order_rank(t) for t in row], "lower"),
-        *([field("Score", ["—" if t is None or t.score is None else f"{t.score:.2f}" for t in row],
+        *([field("Score", [NO_VALUE if t is None or t.score is None else f"{t.score:.2f}" for t in row],
                  [None if t is None else t.score for t in row], "higher",
                  "The benchmark's own score for this task" + (", the mean of its parts" if any(t and t.n_parts for t in row) else ""))]
           if any(t and t.score is not None for t in row) else []),
@@ -325,34 +325,34 @@ def compare_detail(row, jobs):
              hint="lookup / change / search / read / edit / execute"),
         field("First edit", [fmt_first_edit(s) for s in stats],
              hint="Which tool call first changed a file, and how far into the run"),
-        field("Edit → test cycles", [_dash(s["beh"].edit_test_cycles) if s.get("beh") else "—" for s in stats],
+        field("Edit → test cycles", [_dash(s["beh"].edit_test_cycles) if s.get("beh") else NO_VALUE for s in stats],
              hint="Times an edit was followed by running something; the iterate loop"),
-        field("Redundant reads", [_dash(s["beh"].n_redundant_reads) if s.get("beh") else "—" for s in stats],
+        field("Redundant reads", [_dash(s["beh"].n_redundant_reads) if s.get("beh") else NO_VALUE for s in stats],
              [s["beh"].n_redundant_reads if s.get("beh") else None for s in stats], "lower",
              "Re-fetches of a target already read or searched; paid for twice"),
-        field("Retried failed calls", [_dash(s["beh"].n_repeated_failed_calls) if s.get("beh") else "—" for s in stats],
+        field("Retried failed calls", [_dash(s["beh"].n_repeated_failed_calls) if s.get("beh") else NO_VALUE for s in stats],
              [s["beh"].n_repeated_failed_calls if s.get("beh") else None for s in stats], "lower",
              "Calls repeating something that had already failed; flailing"),
-        field("Exploration per edit", [_dash(s["beh"].exploration_per_edit) if s.get("beh") else "—" for s in stats],
+        field("Exploration per edit", [_dash(s["beh"].exploration_per_edit) if s.get("beh") else NO_VALUE for s in stats],
              hint="(search + read) ÷ edits; not ranked, more isn't inherently worse"),
-        field("Prompt size", [filters._tokens(t.n_input_tokens, k) if t else "—" for t, k in zip(row, kinds)],
+        field("Prompt size", [filters._tokens(t.n_input_tokens, k) if t else NO_VALUE for t, k in zip(row, kinds)],
              [(t.n_input_tokens or None) if t else None for t in row], "lower",
              "Total prompt tokens sent, cached ones included"),
         field("Fresh prompt",
-             [filters._tokens(t.n_input_tokens - t.n_cache_tokens, k) if t else "—" for t, k in zip(row, kinds)],
+             [filters._tokens(t.n_input_tokens - t.n_cache_tokens, k) if t else NO_VALUE for t, k in zip(row, kinds)],
              [((t.n_input_tokens - t.n_cache_tokens) or None) if t else None for t in row],
              "lower", "Prompt tokens NOT served from cache; the expensive part"),
-        field("Cached", [filters._tokens(t.n_cache_tokens, k) if t else "—" for t, k in zip(row, kinds)],
+        field("Cached", [filters._tokens(t.n_cache_tokens, k) if t else NO_VALUE for t, k in zip(row, kinds)],
              [_ratio(t.n_cache_tokens, t.n_input_tokens) if t else None for t in row], "higher",
              "Prompt tokens served from cache; ranked by share of the prompt, not the raw count"),
         field("Cached ratio",
-             [filters._pct(_ratio(t.n_cache_tokens, t.n_input_tokens)) if t else "—" for t in row],
+             [filters._pct(_ratio(t.n_cache_tokens, t.n_input_tokens)) if t else NO_VALUE for t in row],
              [_ratio(t.n_cache_tokens, t.n_input_tokens) if t else None for t in row], "higher",
              "Cached ÷ prompt size; higher means less of the prompt was re-sent"),
-        field("Output tokens", [filters._tokens(t.n_output_tokens, k) if t else "—" for t, k in zip(row, kinds)],
+        field("Output tokens", [filters._tokens(t.n_output_tokens, k) if t else NO_VALUE for t, k in zip(row, kinds)],
              [(t.n_output_tokens or None) if t else None for t in row], "lower",
              "Completion tokens"),
-        field(COST_LABEL, [filters._usd(t.cost_usd, k) if t else "—" for t, k in zip(row, kinds)],
+        field(COST_LABEL, [filters._usd(t.cost_usd, k) if t else NO_VALUE for t, k in zip(row, kinds)],
              [t.cost_usd if t else None for t in row], "lower", COST_HINT, allow_single=True),
     ]
     return {
@@ -387,12 +387,12 @@ def chart(rows, columns, jobs, style, keys):
     its colour its column's place; None while a key names no row of this comparison."""
     if not all(k in rows for k in keys):
         return None
-    names = [" · ".join(filter(None, (j.agent_label or j.job_id, j.model_label))) for j in jobs]
+    names = [" · ".join(filter(None, (shared.names().agent(j.agent_label) or j.job_id, j.model_label))) for j in jobs]
 
     def value(row, n, i):
         v, check = row["values"][i], jobs[i].is_control
         # a check's figure with no number is the table's real zero: the tokens and cost a control never spent
-        if v is None and check and row["cells"][i] != "—":
+        if v is None and check and row["cells"][i] != NO_VALUE:
             v = 0
         return figures.Value(label=f"{n}. {names[i]}" if names.count(names[i]) > 1 else names[i], value=v,
                              text=str(row["cells"][i]), note=row["deltas"][i][0], check=check, baseline=n == 1 and i == 0,
@@ -440,7 +440,7 @@ def compare():
     chosen = view.jobs
     by_agent: dict = {}
     for selection in view.selected:
-        by_agent.setdefault(selection.job.agent_label or "—", []).append(selection.value)
+        by_agent.setdefault(selection.job.agent_label or NO_VALUE, []).append(selection.value)
     grouped = [ref for group in by_agent.values() for ref in group]
     alternating = [
         ref
@@ -475,7 +475,7 @@ def compare():
         def axis(a, name):
             """The metric menu of the axis ``a``: a link a summary row, by group."""
             pick = lambda key: put((style, keys[:a] + (key,) + keys[a + 1:]))
-            return {"name": name, "key": keys[a], "label": rows[keys[a]]["label"] if keys[a] in rows else "—",
+            return {"name": name, "key": keys[a], "label": rows[keys[a]]["label"] if keys[a] in rows else NO_VALUE,
                     "groups": {g: [(key, label, pick(key)) for key, label in rs] for g, rs in groups.items()}}
 
         return {"style": style, "axes": [axis(a, name) for a, name in enumerate(figures.STYLES[style].axes)],
@@ -502,7 +502,7 @@ def compare():
         n_differing=view.n_differing, n_shared=view.shared_tasks,
         picks=values, cohort=view.cohort, view=tasks_view, add=to(values + [columns[-1]["ref"].workspace + ":"]),
         lists={n: _options(n, baseline) for n in dict.fromkeys(c["ref"].workspace for c in columns)},
-        baseline=baseline, benchmarks=[b.title if b else "—" for b in (_benchmark(j.dataset)[0] for j in chosen)],
+        baseline=baseline, datasets=[shared.names().parts(j.dataset, j.identity.get("benchmark", "")) for j in chosen],
         order_grouped=grouped, order_alternating=alternating,
         n_agents=len(by_agent), keep=keep,
         judgement=tasks_view == "tasks" and _judgement(view), csrf=shared._csrf_token(),
@@ -548,26 +548,13 @@ def _runs(name):
     return memo[name]
 
 
-def _benchmark(dataset):
-    """A recorded dataset's catalogue benchmark and dataset entry, None for either the catalogue lacks."""
-    cat = shared._catalog_cached()
-    d = cat and next((d for d in cat.datasets if dataset and dataset in (d.key, d.registry, d.hub)), None)
-    return d and cat.benchmark(d.benchmark), d
-
-
-def _where(dataset):
-    """A recorded dataset as the catalogue names it, "Benchmark / Dataset", else its own name."""
-    b, d = _benchmark(dataset)
-    return (b.title if b.title == d.title else f"{b.title} / {d.title}") if b else shared.dataset_title(dataset) or "—"
-
-
 def _options(name, dataset=""):
     """A column's run list from the workspace ``name``: newest launch first, ``dataset``'s runs before the rest
     (``same`` of them), a run sharded over several machines once."""
     from nullius.compare import comparison
     runs = [{"value": comparison.RunRef(name, job.job_id).value, "id": job.job_id, "launch": launch.key,
-             "agent": job.agent_label or "—", "model": job.model_label or "", "where": _where(job.dataset),
-             "dataset": job.dataset, "date": filters._dt(job.started_at), "check": job.is_control,
+             "agent": shared.names().agent(job.agent_label) or NO_VALUE, "model": job.model_label or "", "where": shared.dataset_title(job.dataset, job.identity.get("benchmark", "")) or NO_VALUE,
+             "dataset": job.dataset, "date": job.started_at and parse.instant(job.started_at).isoformat(), "check": job.is_control,
              "shards": len(job.merged_from) or len(ids)}
             for launch, job, ids, _ in _runs(name)]
     same = [r for r in runs if dataset and r["dataset"] == dataset]

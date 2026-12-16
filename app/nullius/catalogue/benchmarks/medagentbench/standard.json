@@ -90,6 +90,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "The authors' HTTPAgent as the run's model: the whole conversation sent to chat completions each round, three tries a call.",
       "providers": {
         "openai": "",

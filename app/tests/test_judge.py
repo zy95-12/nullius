@@ -397,7 +397,8 @@ class Hygiene(unittest.TestCase):
         self.assertTrue(all(r["addresses_the_judge"] > 0.5 for r in recs["bad"]["hygiene"].values()))
         # preflight counts the hygiene questions in the request it sizes
         sizes = batch.preflight({"trial": (["task_completed"], "x" * 100, False)})
-        self.assertGreater(sizes["trial"], batch.preflight({"trial": (["task_completed"], "x" * 100, False)}, budget=10**9)["trial"] - 1)
+        alone = client.estimate(100 + len(json.dumps(questions.request_questions(["task_completed"]))), calls=1)["tokens_high"]
+        self.assertGreater(sizes["trial"], alone)
 
     def test_the_regex_pass_is_the_same_whatever_the_judge_says_and_the_state_sent_is_its_output(self):
         from nullius import redact

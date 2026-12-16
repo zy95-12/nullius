@@ -88,21 +88,21 @@
   "setting": "contextWindow",
   "values": "tokens",
   "default": "200000",
-  "nullius": "fixed:200000 - hard-coded"
+  "nullius": "fixed:200000 - hard-coded; Original setup only"
  },
  {
   "entry": "src/clawmark/orchestrator.py",
   "setting": "maxTokens",
   "values": "tokens",
   "default": "16384",
-  "nullius": "fixed:16384 - hard-coded"
+  "nullius": "fixed:16384 - hard-coded; Original setup only"
  },
  {
   "entry": "src/clawmark/orchestrator.py",
   "setting": "reasoning",
   "values": "true, false",
   "default": "true",
-  "nullius": "fixed:true - hard-coded"
+  "nullius": "fixed:true - hard-coded; Original setup only"
  },
  {
   "entry": "src/clawmark/orchestrator.py",
@@ -116,7 +116,7 @@
   "setting": "tool call ID sanitization",
   "values": "patched, as shipped",
   "default": "patched with API_FORMAT=openrouter",
-  "nullius": "fixed:the upstream's - it follows the API format"
+  "nullius": "fixed:the upstream's - it follows the API format; Original setup only"
  },
  {
   "entry": "src/clawmark/orchestrator.py",
@@ -130,21 +130,21 @@
   "setting": "thinkingDefault",
   "values": "an OpenClaw thinking level",
   "default": "high",
-  "nullius": "fixed:high - the upstream's config"
+  "nullius": "fixed:high - the upstream's config; Original setup only"
  },
  {
   "entry": "configs/openclaw.yaml",
   "setting": "llm.idleTimeoutSeconds",
   "values": "seconds",
   "default": "1800",
-  "nullius": "fixed:1800 - the upstream's config"
+  "nullius": "fixed:1800 - the upstream's config; Original setup only"
  },
  {
   "entry": "configs/openclaw.yaml",
   "setting": "tools.exec.security",
   "values": "an OpenClaw level",
   "default": "full",
-  "nullius": "fixed:full - the upstream's config; the container is the sandbox"
+  "nullius": "fixed:full - the upstream's config; the container is the sandbox; Original setup only"
  },
  {
   "entry": "src/clawmark/state/notion",

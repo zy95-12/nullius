@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from '_page.html' import page_head %}
 {% block title %}{{ entry.label ~ ' kit' if entry else 'Kits' }} · Nullius{% endblock %}
-{% block crumb %}/ <a href="{{ url_for('kits_page') }}">kits</a>{% if entry %} / {{ entry.label }}{% endif %}{% endblock %}
+{% block crumb %}/ {% if entry %}<a href="{{ url_for('kits_page') }}">Kits</a> / {{ entry.label }}{% else %}Kits{% endif %}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">
 {% if not entry %}<script src="{{ url_for('static', filename='tables.js') }}"></script>{% endif %}{% endblock %}
 {% from '_cards.html' import cards %}

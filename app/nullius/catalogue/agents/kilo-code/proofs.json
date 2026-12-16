@@ -4,13 +4,6 @@
   "key": "kilo-code",
   "versions": {
     "7.8.40": {
-      "offers": [
-        "agent.task/v1",
-        "agent.workspace/v1",
-        "agent.tools/v1",
-        "agent.conversation/v1",
-        "agent.search/v1"
-      ],
       "proven": {
         "agent.task/v1": {
           "passed": "3/3",
@@ -33,7 +26,7 @@
           "model": "openai/gpt-5.4-nano",
           "provider": "openrouter",
           "version": "7.8.40",
-          "kit_version": 2,
+          "kit_version": 1,
           "backend": "container",
           "skills": {
             "decoys": {
@@ -60,8 +53,8 @@
         },
         "agent.search/v1": {
           "passed": "3/3",
-          "model": "openai/gpt-5.4-nano",
-          "provider": "openrouter",
+          "model": "gpt-6-luna",
+          "provider": "openai",
           "version": "7.8.40",
           "kit_version": 1,
           "backend": "container"
@@ -146,6 +139,124 @@
               ]
             }
           ]
+        },
+        "cli": {
+          "agent.task/v1": {
+            "passed": "3/3",
+            "model": "gpt-5.4-nano",
+            "provider": "openai",
+            "version": "7.8.40",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.workspace/v1": {
+            "passed": "2/2",
+            "model": "gpt-5.4-nano",
+            "provider": "openai",
+            "version": "7.8.40",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.tools/v1": {
+            "passed": "2/2",
+            "model": "gpt-5.4-nano",
+            "provider": "openai",
+            "version": "7.8.40",
+            "kit_version": 1,
+            "backend": "container",
+            "skills": {
+              "decoys": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "chain": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "retry": {
+                "passed": "1/1",
+                "ok": true
+              }
+            }
+          },
+          "agent.conversation/v1": {
+            "passed": "2/2",
+            "model": "gpt-5.4-nano",
+            "provider": "openai",
+            "version": "7.8.40",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.search/v1": {
+            "passed": "3/3",
+            "model": "gpt-5.4-nano",
+            "provider": "openai",
+            "version": "7.8.40",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.computer/v1": {
+            "passed": "4/4",
+            "model": "gpt-6-luna",
+            "provider": "openai",
+            "version": "7.8.40",
+            "kit_version": 1,
+            "backend": "container",
+            "skills": {
+              "drag": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "scroll": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "recover": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "batch": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "late": {
+                "passed": "1/1",
+                "ok": true
+              }
+            }
+          }
+        },
+        "failed": {
+          "agent.computer/v1": {
+            "passed": "3/4",
+            "model": "gpt-6-luna",
+            "provider": "openai",
+            "version": "7.8.40",
+            "kit_version": 1,
+            "backend": "container",
+            "skills": {
+              "drag": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "scroll": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "recover": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "batch": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "late": {
+                "passed": "1/1",
+                "ok": true
+              }
+            }
+          }
         }
       }
     }

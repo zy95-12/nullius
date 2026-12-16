@@ -147,7 +147,7 @@ def steps(kind: str) -> list:
                      "The verdict is written into proofs.json beside the kits' proofs.",
              "code": f"{CLI} fidelity my-agent --model gpt-5-mini --unsandboxed\n# equal: 20 fields\n# verdict: same"},
             {"title": "Run a benchmark with it", "lang": "shell",
-             "text": "Or from the Run builder: runner <i>Nullius</i>, a benchmark, then your agent on the Agent step.",
+             "text": "Or from the Run builder: runner <i>Nullius</i>, a benchmark, then your agent on the Setup step.",
              "code": f"{CLI} run BENCHMARK my-agent --model gpt-5-mini --limit 2 --unsandboxed"},
             {"title": "A new release: add it as a version", "lang": "shell",
              "text": "The older version stays, with its proofs; the new one is offered once its own kits pass. "

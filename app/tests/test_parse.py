@@ -1,6 +1,4 @@
-"""Tests for the job-directory parser.
-
-Fixtures are built in temp dirs from the two result.json / config.json shapes
+"""Fixtures are built in temp dirs from the two result.json / config.json shapes
 Harbor actually writes — see harbor/src/harbor/models/{trial,job}/result.py.
 """
 
@@ -700,6 +698,25 @@ class RateLimitsRetried(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(self._trial(tmp, log).n_rate_limited_retries, 2)
 
+    def test_a_standard_run_counts_its_calls_refused_with_429_once_each(self):
+        # Nullius writes a standard run's log, one line a call: a call counts by its status, never by what
+        # its error says, and an error of several lines stays on its call's line.
+        calls = [{"t0": 1_760_000_000.0, "model": "m-1", "status": 200},
+                 {"t0": 1_760_000_001.0, "model": "m-1", "status": 503,
+                  "error": "HTTP 503: Provider returned error: Rate limit exceeded for this endpoint, try again later"},
+                 {"t0": 1_760_000_002.0, "model": "m-1", "status": 429, "error": "HTTP 429: Too many requests.\nRate limit: 10 requests per minute."},
+                 {"t0": 1_760_000_003.0, "model": "m-1", "status": 400, "error": "HTTP 400: * parts must not be empty.\r\n* status 429\n"},
+                 {"t0": 1_760_000_004.0, "model": "", "status": 429}]
+        with tempfile.TemporaryDirectory() as tmp:
+            std_job.write_trial(tmp, job="job", bench=BENCH, other=AGENT, model="m-1", unit="u", t0=1_760_000_000.0,
+                                t1=1_760_000_005.0, produce=(1_760_000_000.0, 1_760_000_004.0), score=None,
+                                exception=("RateLimitError", "HTTP 429"), calls=calls, trajectory=None)
+            with open(os.path.join(tmp, "agent", "gateway.log"), encoding="utf-8") as fh:
+                log = fh.read()
+            t = parse.parse_trial("job", tmp)
+        self.assertEqual([line.partition(" status ")[2][:3] for line in log.splitlines()], ["200", "503", "429", "400", "429"])
+        self.assertEqual(t.n_rate_limited_retries, 2)
+
 
 class UnverifiedJobHasNoRate(unittest.TestCase):
     """A job nothing scored has no solve rate, not a rate of zero.
@@ -707,7 +724,7 @@ class UnverifiedJobHasNoRate(unittest.TestCase):
     A converted session, a standalone ATIF trajectory or an OTel export is
     a job whose every trial is `unknown` — no verifier report, no reward, no
     exception. "Nothing was scored" and "everything scored missed" are
-    different claims: the rates are `None` there and the pages show `—`.
+    different claims: the rates are `None` there and the pages show `–`.
     The moment one trial carries a verdict the rule is the documented one
     again — unknowns stay in the denominator.
     """
@@ -875,7 +892,7 @@ class RunIdentity(unittest.TestCase):
         self.assertEqual((first.network, first.network_tier, first.narrowed),
                          ({"tier": "allowlist", "narrowed": ["check", "web"]}, "Allowlist", ["Check", "Public web"]))
         row = lambda phase, host, **n: {"phase": phase, "host": host, "port": 443, "allowed": 0, "refused": 0, "unreachable": 0, **n}
-        whole = [row("Agent", "pypi.org", allowed=2), row("Agent", "example.com", refused=1),
+        whole = [row("Execution", "pypi.org", allowed=2), row("Execution", "example.com", refused=1),
                  row("Check", "tests.example", refused=1),           # its in-place check's
                  row("Check", "files.example", unreachable=1)]       # those let through first
         self.assertEqual(parse.traffic(j, first), {"rows": whole, "notes": []})
@@ -885,7 +902,7 @@ class RunIdentity(unittest.TestCase):
         with mock.patch.object(parse, "EGRESS_ROWS", 2):            # what the rows leave out is said
             self.assertEqual(parse.traffic(j, first), {"rows": whole[:2], "notes": [more]})
         with mock.patch.object(parse, "EGRESS_BYTES", 150):
-            self.assertEqual(parse.traffic(j, first), {"rows": [row("Agent", "pypi.org", allowed=1), *whole[2:]], "notes": [more]})
+            self.assertEqual(parse.traffic(j, first), {"rows": [row("Execution", "pypi.org", allowed=1), *whole[2:]], "notes": [more]})
         check = os.path.join(first.dir, "verifier", "egress.log")
         with open(check, "a") as f:
             f.write("\n".join([json.dumps({"event": "quiet", "refused": 2000}),      # its proxy stopped saying its refusals

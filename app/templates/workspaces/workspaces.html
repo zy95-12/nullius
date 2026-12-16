@@ -3,7 +3,7 @@
 {% extends "base.html" %}
 {% from '_page.html' import page_head %}
 {% block title %}Workspaces · Nullius{% endblock %}
-{% block crumb %}/ workspaces{% endblock %}
+{% block crumb %}/ Workspaces{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='runs/launches.css') }}">{# its dialog #}
 <link rel="stylesheet" href="{{ url_for('static', filename='workspaces/workspaces.css') }}">
@@ -42,9 +42,9 @@
 {#- the same fields as the table's columns, each in its card slot; a rename only in the table #}
 {% set items = [] %}
 {% for ws in workspaces %}{% set current = workspace and ws.name == workspace.name %}
-  {%- set open %}{% if current %}<span class="ok" role="img" aria-label="Open" title="Open">●</span>{% endif %}{% endset %}
+  {%- set open %}{% if current %}<svg class="ic ok" role="img" aria-label="Open"><title>Open</title><use href="#i-workspace-open"/></svg>{% endif %}{% endset %}
   {%- set _ = items.append(dict(open=open, name=dict(text=ws.label, class='ws-name', after=unread(ws) ~ pencil(ws) ~ rename(ws, 'cards')), disk=ws.name if labels.count(ws.label) > 1 else '', runs=counts[ws.name].runs if ws.name in counts else '', checks=counts[ws.name].checks if ws.name in counts else '',
-        opened=dict(text=ws.opened[:16]|replace('T', ' '), value=opened(ws)), launches=dict(text=launches(ws), value=n_launches[ws.name] if ws.name in counts else ''),
+        opened=dict(text=ws.opened|when, value=opened(ws)), launches=dict(text=launches(ws), value=n_launches[ws.name] if ws.name in counts else ''),
         roots=dict(text=roots(ws), value=ws.walked|length if readable(ws) else 0),
         actions=dict(title='Delete workspace', attrs={'data-ask': 'ws-ask-delete', 'data-label': ws.label, 'data-action': url_for('workspace_delete', name=ws.name), 'aria-haspopup': 'dialog', 'aria-label': 'Delete workspace ' ~ ws.label}),
         search=ws.label ~ ' ' ~ ws.name)) %}
@@ -53,7 +53,7 @@
 {% else %}
 {% call(ws, c) table('workspaces', cols, workspaces, ws_tr, class='ws-table', search='Search by name', noun='workspaces', layout='table') %}
     {%- set current = workspace and ws.name == workspace.name %}{% set clash = labels.count(ws.label) > 1 %}
-    {%- if c.key == 'open' %}{% call cell(c) %}{% if current %}<span class="ok" role="img" aria-label="Open" title="Open">●</span>{% endif %}{% endcall %}
+    {%- if c.key == 'open' %}{% call cell(c) %}{% if current %}<svg class="ic ok" role="img" aria-label="Open"><title>Open</title><use href="#i-workspace-open"/></svg>{% endif %}{% endcall %}
     {%- elif c.key == 'name' %}{% call cell(c, sort=ws.label, class='ws-name') %}
 
         {#- the label; the name on disk too where two labels are alike #}
@@ -63,7 +63,7 @@
       {% endcall %}
     {%- elif c.key == 'runs' %}{% call cell(c) %}{{ counts[ws.name].runs if ws.name in counts }}{% endcall %}
     {%- elif c.key == 'checks' %}{% call cell(c) %}{{ counts[ws.name].checks if ws.name in counts }}{% endcall %}
-    {%- elif c.key == 'opened' %}{% call cell(c, sort=opened(ws), class='mono faint nowrap') %}{{ ws.opened[:16]|replace('T', ' ') }}{% endcall %}
+    {%- elif c.key == 'opened' %}{% call cell(c, sort=opened(ws), class='mono faint nowrap') %}{{ ws.opened|when }}{% endcall %}
     {%- elif c.key == 'launches' %}{% call cell(c) %}{{ launches(ws) }}{% endcall %}
     {%- elif c.key == 'roots' %}{% call cell(c, sort=ws.walked|length if readable(ws) else 0) %}{{ roots(ws) }}{% endcall %}
     {%- elif c.key == 'actions' %}{% call cell(c, class='acts-col') %}

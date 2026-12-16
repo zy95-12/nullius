@@ -51,7 +51,7 @@
   <tbody>
   {%- for r in rows %}
     {%- if r.group_head %}
-    <tr data-group-row data-sort-group="{{ r.group }}"><td colspan="{{ cols|length }}"><h3>{{ r.group_head }}</h3></td></tr>
+    <tr data-group-row data-sort-group="{{ r.group }}"><td colspan="{{ cols|length }}"><h3 aria-level="2">{{ r.group_head }}</h3></td></tr>
     {%- endif %}
     <tr{{ tr(r) }}>
       {%- for c in cols %}{{ caller(r, dict(c, edge=c.key == edge)) }}{% endfor %}

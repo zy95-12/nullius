@@ -12,7 +12,7 @@ Python functions written from their signature and docstring, each checked by its
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>164</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2107.03374">Evaluating Large Language Models Trained on Code</a>, arXiv · 2021</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -32,7 +32,7 @@ Python functions written from their signature and docstring, each checked by its
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `humaneval` | Original · No agent · Any of your choice | `temperature` |
+| `humaneval` | Model only · Any of your choice | `temperature` |
 
 ## Options
 

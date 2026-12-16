@@ -195,7 +195,7 @@ class ControlRun(unittest.TestCase):
         b["score"] = dict(b["score"], judge={"model": "judge-1", "says": "x", "retired": True})
         env = {"OPENAI_API_KEY": "k"}
         with self.assertRaises(run.Refused) as e:
-            run.Run(b, {"_kind": "agent", "key": "a", "label": "A"}, model="m", provider="openai", env=env, unsandboxed=True, proving=True)
+            run.Run(b, {"_kind": "agent", "key": "a", "label": "A", "offers": ["agent.task/v1"]}, model="m", provider="openai", env=env, unsandboxed=True)
         self.assertIn("judge-1, is retired: name another with --judge-model", str(e.exception))
         self.assertIsNone(run.Run(b, definitions.control(b, "nop"), model="", provider="openai", env={}).judge_model)
         self.assertEqual(run.Run(b, definitions.control(b, "nop"), model="", provider="openai", env=env,
@@ -740,6 +740,35 @@ class HeldJob(unittest.TestCase):
         r = self.held()
         self.assertTrue(r["ok"], r["problems"])
         self.assertEqual((r["passed"], r["value"], r["units"]), ("0/3", 0.0, 3))
+
+    def test_partial_credit_is_an_issue_even_when_the_nop_holds_its_mean_bound(self):
+        self.edit("u2", lambda res: res["verifier_result"].update(rewards={"score": 0.5}))
+        with patch.dict(NUMERIC["controls"]["nop"], expect={"at_most": 0.3}):
+            r = self.held()
+        self.assertTrue(r["ok"], r["problems"])
+        self.assertEqual(r["passed"], "0/3")                           # no full marks; one nonzero score
+        saved = prove._merged({}, {"all": {"nop": r}})["all"]["nop"]
+        self.assertEqual(saved["counts"], {"zero": 2, "full": 0, "errored": 0, "unscored": 0})
+        self.assertEqual(prove.outcomes(saved, kind="score"),
+                         {"passed": 2, "issues": 1, "scored": 1, "ended": 0, "met": True})
+
+    def test_error_counts_survive_private_proof_recording_and_reach_the_parent(self):
+        self.edit("u2", lambda res: res.update(exception_info={"exception_type": "VerifierError"}))
+        self.edit("u3", lambda res: res["verifier_result"].update(rewards={}))
+        r = self.held()
+        self.assertFalse(r["ok"])
+        b = dict(NUMERIC, units=dict(NUMERIC["units"], redistribute=False),
+                 datasets=[{"id": "whole"}, {"id": "all", "label": "Cut", "subset_of": "whole"}])
+        with patch.object(definitions, "save", side_effect=lambda cur, change: change(cur)):
+            prove.record(b, {"all": {"nop": r}})
+        saved = b["proven"]["all"]["failed"]["nop"]
+        self.assertEqual(saved["problems"], [])
+        self.assertEqual(saved["counts"], {"zero": 1, "full": 0, "errored": 1, "unscored": 1})
+        self.assertEqual(prove.outcomes(saved, kind="score", failed=True),
+                         {"passed": 1, "issues": 2, "scored": 0, "ended": 2, "met": True})
+        carried = prove.from_cuts(b, prove.status(b))["whole"]["nop"]
+        self.assertEqual(carried["passed"], {"count": 1, "cut": "Cut"})
+        self.assertEqual(carried["issues"], {"count": 2, "cut": "Cut", "says": "2 ended before a score"})
 
     def test_a_reward_without_a_score_a_score_below_0_and_nan_are_no_score(self):
         for value in ({"reward": 1.0}, {"score": -100}, {"score": float("nan")}, {"score": True}, {"score": "0"}):

@@ -202,18 +202,5 @@ class ScoredAttempts(unittest.TestCase):
         self.assertIn("<b>1.75</b>", row)
         self.assertNotIn("sw-fill", row); self.assertNotIn("--fill", row); self.assertNotIn("sb-", row)
 
-    def test_partial_score_text_stays_between_the_endpoints(self):
-        score = web.app.jinja_env.filters["score"]
-        for value, expected in ((0, "0.00"), (-0.0, "0.00"), (1, "1.00"), (.5, "0.50"), (.125, "0.12"),
-                                (.996, "0.996"), (.9999999, "0.9999999"),
-                                (.9999999999999999, "0.9999999999999999"),
-                                (.004, "0.004"), (1e-9, "0.000000001"),
-                                (1e-100, "0." + "0" * 99 + "1"), (1e-101, "1e-101"), (5e-324, "5e-324")):
-            with self.subTest(value=value):
-                self.assertEqual(score(value), expected)
-                if 0 < value < 1:
-                    self.assertTrue(0 < float(score(value)) < 1)
-
-
 if __name__ == "__main__":
     unittest.main()

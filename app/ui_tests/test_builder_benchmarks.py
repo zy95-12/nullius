@@ -1,5 +1,5 @@
 """The builder's Benchmark step grid (/new-run/benchmarks): the Benchmarks page's cards as single-choice pick cards,
-with what each benchmark evaluates, agents or Modules, as a menu of its own."""
+with what each benchmark evaluates, models, agents or Modules, as a menu of its own."""
 import json
 import os
 import re
@@ -34,10 +34,16 @@ class BenchmarkGrid(unittest.TestCase):
         for k, c in cards.items():
             self.assertIn(f'data-pick="{k}" data-pick-one aria-pressed="false"', c)
         self.assertIn('data-f-evaluates="capability&#10;"', cards["locomo"])
-        self.assertIn('<span class="std-tag" title="Memory Modules">Modules</span>', cards["locomo"])
-        self.assertIn('<span class="std-tag">Agents</span>', cards["swe-bench-verified"])         # Harbor runs agents
-        self.assertRegex(cards["gsm8k"], r'<dt>Tasks</dt><dd\b[^>]*>1,319</dd>')
+        self.assertIn('data-f-evaluates="agent&#10;"', cards["swe-bench-verified"])
+        for key in ("open-telco", "gsm8k"):
+            self.assertIn('data-f-evaluates="model&#10;"', cards[key])
+        catalogue = self.get("/benchmarks")
+        telco = re.search(r'<article class="bench-card"[^>]*data-keys="open-telco\b.*?</article>', catalogue, re.S)
+        self.assertIsNotNone(telco)
+        self.assertIn('data-f-evaluates="model&#10;"', telco.group(0))
+        self.assertRegex(cards["gsm8k"], r'<dt>Tasks</dt><dd\b[^>]*>1\u202f319</dd>')
         self.assertIn('<span class="cat-tag">Math</span>', cards["gsm8k"])
+        self.assertRegex(cards["gsm8k"], r'<div class="bench-card-runs run-tags"[^>]*><span class="bench-card-badge-row run-tags"><span class="std-tag">Models</span></span><span class="cat-tag">Math</span></div>')
         self.assertIn('data-f-origin="official&#10;experiment&#10;"', cards["locomo"])              # a filter, not a tag
         self.assertNotIn('origin-tag', cards["locomo"])
         self.assertIn('title="Real-world questions', cards["gaia"])                                 # its domain, as its tooltip

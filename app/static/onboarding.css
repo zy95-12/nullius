@@ -1,10 +1,10 @@
 /* First steps: the first-open question, the tour's spotlight, the checklist panel docked on the right,
    and the pointer at what to do. Colours from the page's own tokens, so both themes follow. */
 .onb-dialog { background: var(--surface); color: var(--text); border: 1px solid var(--border-soft); border-radius: 14px; padding: 1.6rem; width: min(440px, calc(100vw - 32px)); max-width: none;
-  gap: .9rem; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
-.onb-dialog[open] { display: grid; }
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+/* a block, not a grid: Safari stretches a modal grid dialog to the window's height */
+.onb-dialog > :not(:first-child) { margin-top: .9rem; }
 .onb-dialog::backdrop { background: rgba(0, 0, 0, .55); }
-.onb-dialog .onb-mark { font-size: 1.9rem; line-height: 1; }
 .onb-dialog h2 { margin: 0; font-size: 1.35rem; text-wrap: balance; }
 .onb-dialog p { margin: 0; color: var(--text-dim); }
 .onb-dialog ul { margin: 0; padding-left: 1.1rem; color: var(--text-dim); font-size: .88rem; display: grid; gap: .2rem; }
@@ -25,6 +25,7 @@
   background: var(--surface); border-left: 1px solid var(--border-soft); padding: 1.1rem 1rem 1.4rem; display: flex; flex-direction: column; gap: .75rem; }
 body.onb-open .shell { margin-right: 310px; }
 @media (max-width: 1100px) { body.onb-open .shell { margin-right: 0; } .onb-panel { box-shadow: -10px 0 40px rgba(0, 0, 0, .3); } }
+@media (max-width: 520px) { .onb-panel { width: 100vw; } }   /* a phone: a strip of page beside it is no use */
 .onb-panel header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .onb-panel h2 { margin: 0; font-size: 1rem; }
 .onb-hide { border: 0; background: none; color: var(--text-faint); font-size: .8rem; cursor: pointer; }
@@ -46,7 +47,8 @@ body.onb-open .shell { margin-right: 310px; }
 .onb-subs { list-style: none; margin: 0; padding: 0 .75rem .6rem 2.75rem; display: grid; gap: 1px; }
 .onb-subs button { border: 0; background: none; color: inherit; cursor: pointer; padding: .2rem 0; text-align: left; font: inherit; font-size: .82rem;
   display: flex; gap: .5rem; align-items: baseline; width: 100%; }
-.onb-tick { width: 13px; height: 13px; border-radius: 3px; border: 1.5px solid var(--text-faint); flex: none; transform: translateY(2px); display: grid; place-items: center; font-size: .55rem; }
+.onb-tick { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--text-faint); flex: none; transform: translateY(3px); display: grid; place-items: center; }
+.onb-tick .ic { margin: -1.5px; }   /* the check, drawn at 16 px, over the border as well */
 .onb-subs li.done button { color: var(--text-faint); }
 .onb-subs li.done .onb-tick { background: var(--ok); border-color: var(--ok); color: var(--surface); }
 .onb-subs li.next button { font-weight: 500; }
@@ -72,6 +74,7 @@ button.nav-item#onb-open[aria-expanded="true"] { background: var(--accent-soft);
 #other .st-row-value { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: .6rem; flex-wrap: wrap; text-align: left; }
 #other .st-row-value .btn { width: auto; flex: none; }
 
-.onb-mark { font-size: 0; width: 32px; height: 32px; background: currentColor; mask: url(brand/mark-dark.svg) center / contain no-repeat; }
+/* the welcome dialog's brand mark, drawn by .brand-mark (style.css) */
+.onb-mark { display: block; width: 32px; height: 32px; }
 
 #onb-open .lbl { white-space: nowrap; }

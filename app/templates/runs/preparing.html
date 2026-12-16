@@ -3,7 +3,7 @@
 {% extends "base.html" %}
 {% from '_page.html' import page_head %}
 {% block title %}{{ job_id }} · Nullius{% endblock %}
-{% block crumb %}/ {{ job_id }}{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('index') }}">Runs</a> / {{ job_id }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='runs/live-board.css') }}">{% endblock %}
 {% block body %}
 {{ page_head(job_id) }}

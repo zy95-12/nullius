@@ -18,6 +18,25 @@
     "acp": [
       "{install}/node_modules/.bin/kilo",
       "acp"
+    ],
+    "command": [
+      "node",
+      "{here}/cli.mjs",
+      "{install}/node_modules/.bin/kilo",
+      "{mcp}",
+      "--auto",
+      "--",
+      "{prompt}"
+    ],
+    "resume": [
+      "node",
+      "{here}/cli.mjs",
+      "{install}/node_modules/.bin/kilo",
+      "{mcp}",
+      "--auto",
+      "--continue",
+      "--",
+      "{prompt}"
     ]
   },
   "model": {
@@ -79,15 +98,5 @@
         "off": ", \"webfetch\": \"deny\", \"websearch\": \"deny\""
       }
     }
-  },
-  "fidelity": {
-    "command": [
-      "{install}/node_modules/.bin/kilo",
-      "run",
-      "--format",
-      "json",
-      "--",
-      "{prompt}"
-    ]
   }
 }

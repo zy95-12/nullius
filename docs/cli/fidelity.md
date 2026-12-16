@@ -1,6 +1,6 @@
 # Fidelity
 
-Drive an agent over ACP and through its own command: does its model get the same requests?
+Drive an agent over ACP and through its CLI: does its model get the same requests?
 
 ```bash title="Fidelity"
 nullius standard fidelity <agent>[@version] --model M --unsandboxed [--passes N] \
@@ -9,7 +9,7 @@ nullius standard fidelity <agent>[@version] --model M --unsandboxed [--passes N]
 
 | Item | Detail |
 | --- | --- |
-| The command | `fidelity.command`, with `{prompt}` |
+| The CLI | `start.command`, else `fidelity.command`, with `{prompt}` |
 | `--passes` | Runs of each way (default 2: the second shows the noise) |
 | Not recorded | `instructions`, tools, `input` as digests; `client_metadata`, `prompt_cache_key` out |
 | Verdict | `same` or `differs` (non-zero), in the version's `proven.fidelity` in [proofs.json](../standard.md#what-is-proven); `conform` keeps it |

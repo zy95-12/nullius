@@ -50,6 +50,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "model",
       "summary": "The model completes the problem's prompt (imports, signature and docstring) in one call, as the paper had Codex complete it.\n\nThe upstream's own check_correctness checks the answer, as published.\n\nThe paper's models were never released; because a chat model takes messages rather than raw completions, any replacement model receives the prompt in a message asking for code.",
       "providers": {
         "openai": "",

@@ -106,8 +106,8 @@ class ProviderFromSettings(CompilerCase):
     """The provider follows the keys set in Settings: a new recipe starts on
     the first one set (OpenRouter, OpenAI, then a local endpoint, which its
     URL makes available); a recipe naming one that is not set keeps it and
-    Run says why, until another is chosen; with none set, every provider stays
-    visible and Run waits for a key."""
+    Run says why, until another is chosen; with none set, the list is empty
+    and Run waits for a key."""
 
     def on(self, available, code, model_key=True, endpoints=None):
         schema = dict(self.schema, credentials={'available': available, 'model_key': model_key, 'endpoints': endpoints or {}})
@@ -149,21 +149,27 @@ class ProviderFromSettings(CompilerCase):
         self.assertEqual(self.on([], new), ['openai', 'openai'])          # No selection: infer from the latest observed model.
         # a standard recipe: the first set that serves its participants, again as they change; a choice or a saved recipe keeps its own
         standard = ("const k=C.standardOthers(C.createStandard('terminal-bench')).find(o=>o.key.startsWith('claude-code')).key;"
-                    "const a=C.createStandard('terminal-bench',k);const b=C.createStandard('terminal-bench','codex@2.2.2');const was=b.provider;C.toggleParticipant(b,'codex@2.2.2');C.toggleParticipant(b,k);"
-                    "const c=C.createStandard('terminal-bench','codex@2.2.2');C.setChoice(c,'openai');C.toggleParticipant(c,'codex@2.2.2');C.toggleParticipant(c,k);"
-                    "const d=C.fromJSON(JSON.stringify({...C.createStandard('terminal-bench','codex@2.2.2'),provider:'openai'}));C.toggleParticipant(d,'codex@2.2.2');C.toggleParticipant(d,k);"
+                    "const a=C.createStandard('terminal-bench',k);const b=C.createStandard('terminal-bench','codex@0.160.1');const was=b.provider;C.toggleParticipant(b,'codex@0.160.1');C.toggleParticipant(b,k);"
+                    "const c=C.createStandard('terminal-bench','codex@0.160.1');C.setChoice(c,'openai');C.toggleParticipant(c,'codex@0.160.1');C.toggleParticipant(c,k);"
+                    "const d=C.fromJSON(JSON.stringify({...C.createStandard('terminal-bench','codex@0.160.1'),provider:'openai'}));C.toggleParticipant(d,'codex@0.160.1');C.toggleParticipant(d,k);"
                     "process.stdout.write(JSON.stringify([C.chosenOf(a),a.provider,was,b.provider,c.provider,d.provider]))")
         chosen, *providers = self.on(['openai', 'anthropic'], standard)
         self.assertTrue(chosen[0].startswith('claude-code'), chosen)
         self.assertEqual(providers, ['anthropic', 'openai', 'anthropic', 'openai', 'openai'])
+        # none set: the first that serves them, so Run asks for its key rather than for another provider
+        none = ("const k=C.standardOthers(C.createStandard('terminal-bench')).find(o=>o.key.startsWith('claude-code')).key;const r=C.createStandard('terminal-bench',k);"
+                "process.stdout.write(JSON.stringify([r.provider,C.providerBlocker(r),C.unservedBlocker(r)]))")
+        provider, why, unserved = self.on([], none)
+        self.assertEqual((provider, unserved), ('anthropic', False))
+        self.assertEqual(why, 'Add a model provider in Settings to run it.')
         # one that still serves is kept; a switch drops an OpenRouter pin; a named endpoint alone is chosen with its id
         cases = ("const k=C.standardOthers(C.createStandard('terminal-bench')).find(o=>o.key.startsWith('claude-code')).key;"
-                 "const r=C.createStandard('terminal-bench',k);const out=[r.provider];C.toggleParticipant(r,'codex@2.2.2');C.toggleParticipant(r,k);out.push(r.provider);"
-                 "C.toggleParticipant(r,k);C.toggleParticipant(r,'codex@2.2.2');out.push(r.provider,C.chosenOf(r).length);process.stdout.write(JSON.stringify(out))")
+                 "const r=C.createStandard('terminal-bench',k);const out=[r.provider];C.toggleParticipant(r,'codex@0.160.1');C.toggleParticipant(r,k);out.push(r.provider);"
+                 "C.toggleParticipant(r,k);C.toggleParticipant(r,'codex@0.160.1');out.push(r.provider,C.chosenOf(r).length);process.stdout.write(JSON.stringify(out))")
         self.assertEqual(self.on(['anthropic', 'custom'], cases), ['anthropic', 'custom', 'custom', 1])
         pinned = ("const k=C.standardOthers(C.createStandard('terminal-bench')).find(o=>o.key.startsWith('claude-code')).key;"
-                  "const r=C.createStandard('terminal-bench','codex@2.2.2');const was=r.provider;r.served_by={model:['x']};"
-                  "C.toggleParticipant(r,'codex@2.2.2');C.toggleParticipant(r,k);process.stdout.write(JSON.stringify([was,r.provider,r.served_by||null]))")
+                  "const r=C.createStandard('terminal-bench','codex@0.160.1');const was=r.provider;r.served_by={model:['x']};"
+                  "C.toggleParticipant(r,'codex@0.160.1');C.toggleParticipant(r,k);process.stdout.write(JSON.stringify([was,r.provider,r.served_by||null]))")
         self.assertEqual(self.on(['openrouter', 'anthropic'], pinned), ['openrouter', 'anthropic', None])
         alone = "const r=C.createStandard('terminal-bench');process.stdout.write(JSON.stringify([C.choiceOf(r),C.providerBlocker(r)]))"
         self.assertEqual(self.on(['custom:GPU'], alone, endpoints={'GPU': 'GPU box'}), ['custom:GPU', ''])
@@ -179,7 +185,7 @@ class ProviderFromSettings(CompilerCase):
         self.assertEqual(errors, [why])
         provider, why, errors, compile_errors = self.on([], state % "'openrouter'")
         self.assertEqual((provider, compile_errors, errors), ('openrouter', 0, [why]))
-        self.assertTrue(why.startswith('Run needs a model key, and none is set in Settings: set OPENROUTER_API_KEY, OPENAI_API_KEY or MODEL_API_URL there.'))
+        self.assertEqual(why, 'Add a model provider in Settings to run it.')
         # a local endpoint is available by its URL, and needs no key
         self.assertEqual(self.on(['custom'], state % "'custom'", model_key=False)[1:3], ['', []])
         # Claude Code speaks Anthropic Messages, a judge chat: Anthropic serves the agent, and Run waits for a judge's
@@ -235,6 +241,23 @@ class ProviderFromSettings(CompilerCase):
         label, result = self.on(['anthropic'], code % "'claude-code'")
         self.assertEqual(result, [[True, ''], [False, label]])
 
+    def test_the_model_step_lists_only_providers_set(self):
+        """The agent's list on the Model step, a Harbor recipe's and a standard one's: the providers set alone, one
+        that cannot serve greyed; none set, no provider at all, only "Choose a provider", and the list disabled."""
+        page = (APP / 'static/builder/command-builder.js').read_text(encoding='utf-8')
+        line = lambda start: page[page.index(start):page.index('\n', page.index(start)) + 1]
+        block = lambda start: page[page.index(start):page.index('\n  };\n', page.index(start)) + 5]
+        draw = (line('  const esc = ') + line('  const select = ') + block('  const providerField = ') + block('  const roleProvider = ')
+                + line('  const modelInput = '))
+        code = draw + ("const k=C.standard().agents.find(a=>a.key==='claude-code'||a.key.startsWith('claude-code@')).key;"
+                       "const r=C.create();r.agents=['tau3-llm-agent'];" + PIN + "const h=r,s=C.createStandard('terminal-bench',k);"
+                       "const opts=html=>[...html.matchAll(/<option value=\"([^\"]*)\"[^>]*?( disabled)?>/g)].map(m=>m[1]+(m[2]?'-':''));"
+                       "const off=html=>/<(select|input)[^>]* disabled>/.test(html);"
+                       "const hp=providerField(h,C.providersOf(h)),sp=roleProvider(s,'model','Agent'),m=modelInput(s,'model','model','','','Agent');"
+                       "process.stdout.write(JSON.stringify([opts(hp),opts(sp),off(hp),off(sp),m==='']))")
+        self.assertEqual(self.on([], code), [[''], [''], True, True, True])         # no model field: no provider to list it
+        self.assertEqual(self.on(['anthropic', 'openai'], code), [['openai', 'anthropic-'], ['anthropic', 'openai-'], False, False, False])
+
     def test_the_model_step_says_a_provider_problem_once_and_heads_only_a_key_not_set(self):
         """The Model step's own line (keyLine): a provider that cannot serve a standard recipe is left to its compile,
         which says it once under Model; one that cannot serve a Harbor recipe is an error; "Not set in Settings" heads
@@ -255,6 +278,8 @@ class ProviderFromSettings(CompilerCase):
         self.assertEqual(said, '<div class="nb-notice"><strong>Not set in Settings</strong>The judge runs on OpenRouter, and OPENROUTER_API_KEY is not set '
                                'in Settings. Choose another provider for it, or set it in Settings. <button type="button" class="nb-inlinebutton" '
                                'data-href="/settings#OPENROUTER_API_KEY">Settings</button></div>')
+        said, _ = self.on([], code(''))                                                     # none set: Settings on its providers
+        self.assertIn('data-href="/settings#providers"', said)
         harbor = draw + ("const r=C.create();r.agents=['tau3-llm-agent'];" + PIN + "r.model='x';r.provider='anthropic';"
                          "process.stdout.write(JSON.stringify(keyLine(C.fromJSON(JSON.stringify(r)))))")
         self.assertEqual(self.on(['anthropic'], harbor), '<p class="nb-error">Anthropic does not serve what this recipe&#39;s agent speaks. '

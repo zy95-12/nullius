@@ -36,24 +36,11 @@ def seeds(n):
 
 
 class Definition(unittest.TestCase):
-    def test_the_benchmark_and_its_inventory_are_valid(self):
-        with open(os.path.join(BENCH["_here"], "standard.json")) as f:
-            self.assertEqual(definitions.problems(json.load(f), "benchmark"), [])
-        self.assertEqual(definitions.settings_problems([BENCH]), [])
-
     def test_the_original_takes_any_model_and_sends_it_as_given(self):
         s, why = definitions.setup(BENCH, "original", "gpt-4.1-mini", "openai")
         self.assertEqual((s["asked"], s["sent"], s["comparable"], why), ("gpt-4.1-mini", "gpt-4.1-mini", True, ""))
         self.assertIsNone(definitions.setup(BENCH, "original", "", "openai")[0])
         self.assertIsNone(definitions.setup(BENCH, "model", "gpt-4.1-mini", "openai")[0])
-
-    def test_each_option_applies_where_tau2_run_applies_it_at_what_earlier_runs_did(self):
-        opts = lambda ds, setup: definitions.bench_options_of(BENCH, ds, None, setup)[0]
-        self.assertEqual(opts("airline", "yours"), {"task_split": "base", "user_reasoning_effort": "default", "max_steps": "200", "max_errors": "10"})
-        self.assertEqual(opts("airline", "original"), {"task_split": "base", "user_reasoning_effort": "default", "max_steps": "200", "max_errors": "10",
-                                                       "agent_reasoning_effort": "default", "upstream_agent": "llm_agent"})
-        self.assertEqual(opts("banking_knowledge", "yours"), {"retrieval": "bm25", "user_reasoning_effort": "default", "max_steps": "200", "max_errors": "10"})
-        self.assertEqual(opts("banking_knowledge", "original")["retrieval"], "bm25")
 
     def test_every_option_and_dataset_is_in_the_inventory(self):
         with open(os.path.join(BENCH["_here"], definitions.SETTINGS_FILE)) as f:

@@ -123,6 +123,17 @@ class RelayPlacement(unittest.TestCase):
         self.assertEqual(got["OPENAI_API_KEY"], "fake-model-key")
         self.assertEqual(secrets.unpack(got[secrets.HANDED]), {"HF_TOKEN": b"fake-hf-token"})
 
+    def test_a_simulators_provider_is_handed_only_on_a_dataset_it_plays_the_default_one_included(self):
+        first, other = [d["id"] for d in OSWORLD1["datasets"][:2]]
+        bench = dict(OSWORLD1, simulator={"model": "the-user", "says": "a contact", "datasets": [other]})
+        with patch.object(run, "provider_endpoint", lambda p, env: ("https://example/v1", f"fake-{p}-key")), \
+             patch.object(cli, "licences", return_value=(SimpleNamespace(kinds={}), None)):
+            for dataset, handed in ((None, False), (first, False), (other, True)):
+                with self.subTest(dataset=dataset):
+                    args = SimpleNamespace(provider="openrouter", simulator_provider="openai", from_run=False, dataset=dataset)
+                    got = cli.boat_credentials(args, bench, {"_kind": "upstream"}, {})
+                    self.assertEqual(got.get("NULLIUS_SIMULATOR_API_KEY") == "fake-openai-key", handed)
+
     def test_cli_forwards_models_options_and_divides_cap_and_refuses_a_start(self):
         command = ["run", "osworld1", "original", "--backend", "boat", "--boat-size", "default",
                    "--model", "gpt-4o", "--provider", "openrouter", "--dataset", "test_small",

@@ -8,7 +8,7 @@
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='compare/comparison.css') }}">
 <script src="{{ url_for('static', filename='tables.js') }}"></script>
 <script src="{{ url_for('static', filename='compare/columns.js') }}"></script>{% endblock %}
-{% block crumb %}/ compare{% endblock %}
+{% block crumb %}/ Compare{% endblock %}
 {% block body %}
 {% macro comparison_columns() %}
   <colgroup>
@@ -83,8 +83,8 @@
 {{ page_head('Comparing ' ~ jobs|length ~ ' run' ~ ('' if jobs|length == 1 else 's')) }}
 {% if jobs %}
 <p class="subtitle">
-  {{ n_shared }} task{{ '' if n_shared == 1 else 's' }} run by every side<span class="dot">·</span>
-  <strong class="{{ 'warn' if n_differing else 'muted' }}">{{ n_differing }} where they disagree</strong>
+  {{ n_shared|count }} task{{ '' if n_shared == 1 else 's' }} run by every side<span class="dot">·</span>
+  <strong class="{{ 'warn' if n_differing else 'muted' }}">{{ n_differing|count }} where they disagree</strong>
 </p>
 {% endif %}
 
@@ -101,8 +101,8 @@
   {% if n_agents > 1 %}<div class="menu-wrap">
     <button class="btn ghost sm" type="button" data-order-btn aria-haspopup="true" aria-expanded="false" title="Order columns"><svg class="ic" aria-hidden="true"><use href="#i-reorder"/></svg>Order</button>
     <div class="menu tools-menu" hidden>
-      <a href="{{ url_for('compare', pick=order_grouped, cohort=cohort, view=view, **keep) }}">Group by agent</a>
-      <a href="{{ url_for('compare', pick=order_alternating, cohort=cohort, view=view, **keep) }}">Alternate agents</a>
+      <a href="{{ url_for('compare', pick=order_grouped, cohort=cohort, view=view, **keep) }}">Group by setup</a>
+      <a href="{{ url_for('compare', pick=order_alternating, cohort=cohort, view=view, **keep) }}">Alternate setups</a>
     </div>
   </div>{% endif %}{% endmacro %}
 {% macro side_actions() %}{% if view == 'chart' %}<a class="btn ghost sm" href="{{ add_chart }}" id="chart-add"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Add chart</a>{% endif %}<a class="btn ghost sm" href="{{ add }}" id="compare-add"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Add a run</a>{% endmacro %}
@@ -182,29 +182,29 @@
     {% endmacro %}
 
     <tr data-sticky>
-      <th{{ classes(METRIC, true, 'rowhead') }}>Agent</th>
+      <th{{ classes(METRIC, true, 'rowhead') }}>Setup</th>
       {% call(i) each() %}{% set j = jobs[i] %}
-      <td><span class="strong">{{ j.agent_label or '—' }}</span>
+      <td><span class="strong">{{ j.agent_label|agentname or NO_VALUE }}</span>
         {%- if j.is_control %} <span class="chip-control"
           title="Harbor control: excluded from every ranking below">control</span>{% endif %}</td>
       {% endcall %}
     </tr>
     {{ row('Model', jobs|map(attribute='model_label')|list, sticky='wide') }}
-    {{ row('Benchmark', benchmarks, sticky='wide') }}
+    {{ row('Benchmark', datasets|map('first')|map('default', NO_VALUE, true)|list, sticky='wide') }}
     <tr>
       <th{{ classes(METRIC, true, 'rowhead') }}>Dataset</th>
-      {% call(i) each() %}<td title="{{ jobs[i].dataset }}">{{ jobs[i].dataset|dsname }}</td>{% endcall %}
+      {% call(i) each() %}<td title="{{ jobs[i].dataset }}">{{ datasets[i][1] }}</td>{% endcall %}
     </tr>
     {% if jobs|selectattr('runner')|list %}
     <tr>
       <th{{ classes(METRIC, true, 'rowhead') }} title="What ran: the runner, and the upstream commit its install resolved">Runner</th>
-      {% call(i) each() %}<td>{% if jobs[i].runner %}{{ what_ran(jobs[i]) }}{% else %}<span class="faint">—</span>{% endif %}</td>{% endcall %}
+      {% call(i) each() %}<td>{% if jobs[i].runner %}{{ what_ran(jobs[i]) }}{% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}</td>{% endcall %}
     </tr>
     {% endif %}
     {% if jobs|map(attribute='identity')|selectattr('wheels')|list %}
     <tr>
       <th{{ classes(METRIC, true, 'rowhead') }}>Wheel</th>
-      {% call(i) each() %}<td>{% for w in jobs[i].identity.wheels or [] %}<span class="mono" title="{{ w.path }} sha256 {{ w.sha256 }}">{{ w.sha256[:12] }}</span>{% if not loop.last %}, {% endif %}{% else %}<span class="faint">—</span>{% endfor %}</td>{% endcall %}
+      {% call(i) each() %}<td>{% for w in jobs[i].identity.wheels or [] %}<span class="mono" title="{{ w.path }} sha256 {{ w.sha256 }}">{{ w.sha256[:12] }}</span>{% if not loop.last %}, {% endif %}{% else %}<span class="faint">{{ NO_VALUE }}</span>{% endfor %}</td>{% endcall %}
     </tr>
     {% endif %}
     <tr>
@@ -238,7 +238,7 @@
       <th{{ classes(METRIC, true, 'rowhead') }} title="The recorded invocation: a foreign harness's own command verbatim, or the harbor run reconstructed from this run's recorded config; copy it to run the same benchmark again">Rerun</th>
       {% call(i) each() %}{% set j = jobs[i] %}
       <td>{% if j.harbor_command %}<button class="btn ghost sm" data-copy="{{ j.harbor_command }}"
-          title="{{ j.harbor_command }}">copy command</button>{% else %}<span class="faint">—</span>{% endif %}</td>
+          title="{{ j.harbor_command }}">copy command</button>{% else %}<span class="faint">{{ NO_VALUE }}</span>{% endif %}</td>
       {% endcall %}
     </tr>
     {% endif %}
@@ -268,7 +268,7 @@
       {% set j = jobs[c.i] if c.i is not none else none %}
       <th class="draggable-col{{ ' compare-empty' if j is none }}" draggable="true" data-job="{{ c.ref.value }}" title="{{ j.job_id ~ ': ' if j is not none }}drag to reorder">
         {%- if j is not none %}
-        {{ j.agent_label or j.job_id }}{% if j.model_name %} · {{ j.model_label }}{% endif %}
+        {{ j.agent_label|agentname or j.job_id }}{% if j.model_name %} · {{ j.model_label }}{% endif %}
         {%- if j.is_control %} <span class="chip-control">control</span>{% endif %}
         {%- endif %}
       </th>
@@ -312,20 +312,20 @@
           {%- set tried = taskrow.tried[i] %}
           {% if tried.n > 1 %}<span class="compare-attempts">{{ attempt_count(tried) }}</span>{% endif %}
         {% else %}
-          <span class="faint">—</span>
+          <span class="faint">{{ NO_VALUE }}</span>
         {% endif %}
       </td>
       {% endcall %}
       {% if judgement %}<td class="judgement-cell">{% set jr = judgement.rows.get(taskrow.key) %}
-        {% if jr and jr.earlier %}<strong>{{ {'A': jobs[0].agent_label or 'A', 'B': jobs[1].agent_label or 'B', 'same': 'same'}[jr.choice] if jr.choice in ('A', 'B', 'same') else jr.choice }}</strong> <span class="mono small" title="{% for k, v in jr.probabilities.items() %}{{ k }} {{ '%.0f'|format(v * 100) }}%{{ ' · ' if not loop.last }}{% endfor %}">{{ '%.0f'|format((jr.p or 0) * 100) }}%</span>
+        {% if jr and jr.earlier %}<strong>{{ {'A': jobs[0].agent_label|agentname or 'A', 'B': jobs[1].agent_label|agentname or 'B', 'same': 'same'}[jr.choice] if jr.choice in ('A', 'B', 'same') else jr.choice }}</strong> <span class="mono small" title="{% for k, v in jr.probabilities.items() %}{{ k }} {{ '%.0f'|format(v * 100) }}%{{ ' · ' if not loop.last }}{% endfor %}">{{ '%.0f'|format((jr.p or 0) * 100) }}%</span>
           <span class="badge" title="Asked under {{ jr.questions }} as one pair state, the pick the model's own; the current vocabulary scores each side alone. Judging again scores both sides.">earlier vocabulary</span>
         {% elif jr %}
           {% if jr.verdict == 'same' %}<strong title="The two scores are within {{ judgement.margin }} of a level: a tie, not a pick">tie</strong>
-          {% elif jr.verdict %}<strong>{{ (jobs[0] if jr.verdict == 'A' else jobs[1]).agent_label or jr.verdict }}</strong>
+          {% elif jr.verdict %}<strong>{{ (jobs[0] if jr.verdict == 'A' else jobs[1]).agent_label|agentname or jr.verdict }}</strong>
           {% else %}<span class="faint">one side judged</span>{% endif %}
           <div class="judgement-sides">
           {% for side, j in ((jr.a, jobs[0]), (jr.b, jobs[1])) %}
-            <span class="small" title="{% if side %}{{ j.agent_label or j.job_id }}: {{ side.label }}: {{ '%.2f'|format(side.score) }} of {{ side.top }}{% if side.confidence is not none %}, confidence {{ '%.0f'|format(side.confidence * 100) }}%{% endif %} · {{ side.model }}{% else %}{{ j.agent_label or j.job_id }}: not judged{% endif %}">
+            <span class="small" title="{% if side %}{{ j.agent_label|agentname or j.job_id }}: {{ side.label }}: {{ '%.2f'|format(side.score) }} of {{ side.top }}{% if side.confidence is not none %}, confidence {{ '%.0f'|format(side.confidence * 100) }}%{% endif %} · {{ side.model }}{% else %}{{ j.agent_label|agentname or j.job_id }}: not judged{% endif %}">
               <span class="muted">{{ 'A' if loop.first else 'B' }}</span>
               {% if side %}<span class="mono">{{ '%.1f'|format(side.score) }}</span><span class="faint">/{{ side.top }}</span>{% if side.confidence is not none %} <span class="mono faint">{{ '%.0f'|format(side.confidence * 100) }}%</span>{% endif %}
               {% else %}<span class="faint">not judged</span>{% endif %}</span>

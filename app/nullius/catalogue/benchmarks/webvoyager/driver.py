@@ -17,7 +17,8 @@ answer   - a setup's (original, model): run.py on a test file of the one task, w
 score    - the upstream's auto_eval_by_gpt4v on the task's folder (auto_eval_one.py), with run_eval.sh's
            15 screenshots and the judge's route; a control's unit (no setup) gets the folder run.py leaves
            when no step runs: its interact_messages.json with the system message alone
-setup    - a control's unit only: the task's question
+setup    - an external agent's browser loop and MCP connection, or a control's question
+end      - stop an external agent's browser, including after a failed or cancelled unit
 
 run.py gets only the variables below: no key of this machine; its --api_key is the relay's word."""
 import contextlib
@@ -54,6 +55,7 @@ STOP_SECONDS = 30
 # each request's deadline (driver.deadline), taken onto the monotonic clock as the request comes: each bound ends
 # early enough for the stop (STOP_SECONDS) and the reply
 MARGIN_SECONDS = 120
+SESSIONS = {}
 
 
 class EnvironmentSetupError(RuntimeError):
@@ -125,9 +127,38 @@ def describe(**_):
     return {"units": out}
 
 
-def setup(unit, dir, **_):
-    """A control's unit (the setups run the upstream's agent, with no setup): the task's question."""
-    return {"prompt": _task(unit)["ques"]}
+def setup(unit, dir, participant=None, deadline=None, **_):
+    if participant != "agent":
+        return {"prompt": _task(unit)["ques"]}
+    import webvoyager_agent
+    end(unit, dir)
+    argv, env = _command(unit, dir, "external-agent", "", "local-agent")
+    session = SESSIONS[unit] = webvoyager_agent.Session(_run, argv, env, UP, dir, os.path.join(dir, LOG))
+    try:
+        first = session.observe(deadline - 5 if deadline else None)
+        if first["done"]:
+            raise EnvironmentSetupError("run.py ended before its first observation: " + _tail(os.path.join(dir, LOG)))
+    except Exception:
+        end(unit, dir)
+        raise
+    return {"prompt": "Complete this browser task using the webvoyager MCP server:\n\n" + _task(unit)["ques"] + "\n\n"
+            "Call observe first to read the upstream instructions and browser observation. "
+            "Send each complete Thought and Action reply as the response argument to act. "
+            "Use each returned observation to continue calling act until you submit the ANSWER action and the task ends. "
+            "The upstream's reply format applies to act's response argument. Only finish your turn after completing the task.",
+            "mcp": [{"name": "webvoyager", "server": "browser", "env": {"WEBVOYAGER_AT": session.at}}]}
+
+
+def end(unit, dir, **_):
+    session = SESSIONS.pop(unit, None)
+    if session is not None:
+        session.close()
+    return {}
+
+
+def task_given(unit, **_):
+    SESSIONS[unit].begin()
+    return {}
 
 
 def _tail(log, n=3):
@@ -139,7 +170,7 @@ def _tail(log, n=3):
     return " | ".join(lines[-n:])[:600] or "nothing logged"
 
 
-def _run(argv, cwd, env, until, log):
+def _run(argv, cwd, env, until, log, stopped=None):
     """The program in a session of its own, its output in ``log``; stopped with its browser when the run is stopped
     or the time runs out. Its exit code."""
     with open(log, "w") as f:
@@ -147,8 +178,8 @@ def _run(argv, cwd, env, until, log):
                              start_new_session=True)
     why = None
     while p.poll() is None:
-        if CLOSED.wait(1) or time.monotonic() > until:
-            why = "the run was stopped" if CLOSED.is_set() else "the time ran out"
+        if (stopped or CLOSED).wait(1) or CLOSED.is_set() or time.monotonic() > until:
+            why = "the run was stopped" if CLOSED.is_set() or (stopped and stopped.is_set()) else "the time ran out"
             os.killpg(p.pid, signal.SIGTERM)
             try:
                 p.wait(STOP_SECONDS)
@@ -159,7 +190,7 @@ def _run(argv, cwd, env, until, log):
     with contextlib.suppress(ProcessLookupError):       # what run.py left of its group: Chrome, chromedriver
         os.killpg(p.pid, signal.SIGKILL)
     if why:
-        raise (CancelledError if CLOSED.is_set() else EnvironmentSetupError)(why)
+        raise (CancelledError if CLOSED.is_set() or (stopped and stopped.is_set()) else EnvironmentSetupError)(why)
     return p.returncode
 
 
@@ -210,18 +241,13 @@ def _task_dir(dir, task):
     return found[0]
 
 
-def answer(unit, dir, setup, model, base_url, key, deadline, **_):
+def _command(unit, dir, model, base_url, key):
     task = _task(unit)
-    if setup == "model":
-        model = _load(STANDARD_FILE)["setups"]["model"]["runs_as"]      # the relay sends the model chosen
-    elif setup != "original":
-        raise RuntimeError(f"unknown setup {setup}")
     if not SELENIUM or not os.path.isdir(SELENIUM):
         raise EnvironmentSetupError("no Chrome: the definition's command names the driver's install")
     observation = os.environ.get("NULLIUS_OPTION_OBSERVATION", "screenshots")
     if observation not in FLAGS:
         raise RuntimeError(f"unknown observation {observation}")
-    until = time.monotonic() + deadline - time.time() - MARGIN_SECONDS
     if os.path.lexists(os.path.join(dir, RESULTS)):     # an earlier attempt's folder, kept aside
         os.replace(os.path.join(dir, RESULTS), os.path.join(dir, f"{RESULTS}.{time.time_ns()}"))
     os.makedirs(os.path.join(dir, DOWNLOADS), exist_ok=True)
@@ -232,6 +258,17 @@ def answer(unit, dir, setup, model, base_url, key, deadline, **_):
     argv = [sys.executable, os.path.join(UP, "run.py"), "--test_file", os.path.join(dir, TEST_FILE),
             "--api_key", key, "--api_model", model, "--output_dir", os.path.join(dir, RESULTS),
             "--download_dir", os.path.join(dir, DOWNLOADS), *FLAGS[observation]]
+    return argv, env
+
+
+def answer(unit, dir, setup, model, base_url, key, deadline, **_):
+    task = _task(unit)
+    if setup == "model":
+        model = _load(STANDARD_FILE)["setups"]["model"]["runs_as"]      # the relay sends the model chosen
+    elif setup != "original":
+        raise RuntimeError(f"unknown setup {setup}")
+    argv, env = _command(unit, dir, model, base_url, key)
+    until = time.monotonic() + deadline - time.time() - MARGIN_SECONDS
     try:
         code = _run(argv, dir, env, until, os.path.join(dir, LOG))
     except EnvironmentSetupError as e:                  # its time ran out: the agent's
@@ -277,16 +314,20 @@ def _control_dir(dir, task):
     return task_dir
 
 
-def score(unit, dir, setup=None, judge=None, deadline=None, **_):
+def score(unit, dir, setup=None, judge=None, deadline=None, answer=None, **_):
     task = _task(unit)
-    if setup is None:                                   # the core sends a control's unit no setup
+    session = SESSIONS.get(unit)
+    if session is not None:
+        session.finish(answer or "", deadline - MARGIN_SECONDS)
+        task_dir = _task_dir(dir, task)
+    elif setup is None:                                 # the core sends a control's unit no setup
         task_dir = _control_dir(dir, task)
     elif setup not in ("original", "model"):
-        raise RuntimeError("only the upstream's own agent runs this benchmark: its Original setup")
-    elif not judge:
-        raise VerifierError("no judge: the official one, gpt-4-vision-preview, is retired; run with --judge-model")
+        raise RuntimeError(f"unknown setup {setup}")
     else:
         task_dir = _task_dir(dir, task)
+    if (session is not None or setup is not None) and not judge:
+        raise VerifierError("no judge: the official one, gpt-4-vision-preview, is retired; run with --judge-model")
     r = _judge(task_dir, judge, os.path.join(dir, "judge.log"), deadline)
     if r["result"] is None:
         raise VerifierError("the judge's reply says neither SUCCESS nor NOT SUCCESS: " + str(r["said"])[-300:])
@@ -298,7 +339,7 @@ def score(unit, dir, setup=None, judge=None, deadline=None, **_):
 
 
 if __name__ == "__main__":
-    HANDLERS = {"units": units, "describe": describe, "setup": setup, "answer": answer, "score": score}
+    HANDLERS = {"units": units, "describe": describe, "setup": setup, "task_given": task_given, "answer": answer, "score": score, "end": end}
     threading.Thread(target=_read, daemon=True).start()
     while (line := LINES.get()) is not None:
         try:
@@ -308,3 +349,5 @@ if __name__ == "__main__":
         except Exception as e:
             out = {"error": f"{type(e).__name__}: {e}"}
         print(json.dumps(out), flush=True)
+    for unit in list(SESSIONS):
+        end(unit, "")

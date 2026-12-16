@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -94,7 +95,7 @@ class Agreement(unittest.TestCase):
         page = self.page("/trial/errored-job/task-a__x1")
         self.assertNotIn(SECRET, page)
         self.assertNotIn(SECRET, out)
-        self.assertIn(f'<h3 style="margin-top:0">{doc["trial"]["exception_type"]}</h3>', page)
+        self.assertIn(f'<h3 aria-level="2" style="margin-top:0">{doc["trial"]["exception_type"]}</h3>', page)
         self.assertIn(f"<pre>{html.escape(doc['trial']['exception_message'])}</pre>", page)
         self.assertEqual(doc["trial"]["exception_message"], "401 for api_key=[REDACTED]")
         self.assertIn("No trajectory recorded for this trial.", page)
@@ -107,7 +108,7 @@ class Agreement(unittest.TestCase):
         code, out = cli(runs_cli.main, ["show", str(JOBS), "liveboard-oracle-x4", trial.trial_name])
         self.assertEqual(code, 0)
         page = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", self.page(f"/trial/liveboard-oracle-x4/{trial.trial_name}"))).split())
-        for chip, word in (("Env", "env"), ("Agent", "agent"), ("Verify", "verifier")):
+        for chip, word in (("Env", "env"), ("Execution", "execution"), ("Verify", "verifier")):
             shown = re.search(rf"{chip} (\d+\.\d\ds)", page)
             self.assertIsNotNone(shown, chip)
             self.assertIn(f"{word} {shown.group(1)}", out)
@@ -119,19 +120,26 @@ class Agreement(unittest.TestCase):
 
 
     def test_workspace_list_says_what_the_workspaces_page_renders(self):
+        zone = patch.dict(os.environ, {"TZ": "Europe/Paris"})
+        zone.start(); self.addCleanup(time.tzset); self.addCleanup(zone.stop); time.tzset()
         code, out = cli(workspace_cli.main, ["list", "--home", self.home, "--json"])
         self.assertEqual(code, 0)
         rows = json.loads(out)
         page = self.page("/workspaces")
         listed = re.findall(r'<tr class="[^"]*" data-ws="([^"]+)"', page)
         self.assertEqual([r["name"] for r in rows], listed)
+        opened = {}
         for row in rows:
             with self.subTest(workspace=row["name"]):
                 block = page.split(f'data-ws="{row["name"]}"', 1)[1].split("</tr>", 1)[0]
                 roots = self.page(f'/workspaces/{row["name"]}/roots')                          # its Roots dialog, fetched when it opens
                 for root in row["roots"]:
                     self.assertIn(f'<span class="mono">{html.escape(root)}</span>', roots)
-                self.assertIn(row["opened"][:16].replace("T", " "), block)
+                self.assertTrue(row["opened"].endswith("+00:00"), row["opened"])                # JSON: ISO 8601, its offset
+                shown = re.search(r'<time datetime="([^"]+)">([^<]+)</time>', block)
+                self.assertEqual(parse.instant(shown.group(1)), parse.instant(row["opened"]))
+                self.assertRegex(shown.group(2), r"^\d{4}-\d\d-\d\d \d\d:\d\d CES?T$")       # local, naming its zone
+                opened[row["name"]] = shown.group(2)
                 cells = re.findall(r"<td[^>]*>(.*?)</td>", re.sub(r"<template.*?</template>", "", block, flags=re.S), re.S)
                 self.assertEqual([str(row["runs"]), str(row["checks"])], [" ".join(re.sub(r"<[^>]+>", " ", c).split()) for c in cells[2:4]])
         # the open workspace is the one the page marks, its label in the rename box
@@ -142,6 +150,8 @@ class Agreement(unittest.TestCase):
         code, text = cli(workspace_cli.main, ["list", "--home", self.home])
         self.assertEqual(code, 0)
         self.assertIn(f"{self.ws.name}  {self.ws.label}", text)
+        for name, shown in opened.items():                                                        # the shell prints the page's time
+            self.assertIn(f"opened {shown}", text.split(name, 1)[1])
         self.assertNotIn(SECRET, text + out + page)
 
 

@@ -41,7 +41,7 @@
 
   const show = state => {
     $('[data-prices-state]').textContent = state.n
-      ? `${state.n.toLocaleString('en-US')} models · ${state.on}` : 'No price list yet';
+      ? `${state.n.toLocaleString('en-US').replace(/,/g, '\u202f')} models · ${state.on}` : 'No price list yet';
     const own = Object.entries(state.own || {}).sort(([a], [b]) => a.localeCompare(b));
     $('[data-own-rows]').replaceChildren(...own.map(([model, r]) => {
       const row = document.createElement('div'); row.className = 'st-row';
@@ -99,7 +99,7 @@
     update.disabled = true; update.classList.add('busy'); label.textContent = 'Updating…';
     const got = await post(section.dataset.update, {});
     update.disabled = false; update.classList.remove('busy'); label.textContent = 'Update';
-    tell(got.ok ? `${got.n.toLocaleString('en-US')} models priced` : got.error, !got.ok);
+    tell(got.ok ? `${got.n.toLocaleString('en-US').replace(/,/g, '\u202f')} models priced` : got.error, !got.ok);
     if (got.ok) show(got);
   });
 

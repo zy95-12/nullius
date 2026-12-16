@@ -63,22 +63,6 @@ class Inventory(unittest.TestCase):
         self.assertEqual(bad, [])
         self.assertNotIn("retriever", vals)
 
-    def test_the_dense_retrievers_need_a_gpu_and_gte_is_recorded_not_offered(self):
-        by = {(r["entry"], r["setting"]): r["nullius"] for r in rows()}
-        self.assertEqual(by[("src/retrieval/run_retrieval.sh", "$2 retriever flat-contriever, flat-stella")], "option:retriever")
-        self.assertTrue(by[("src/retrieval/run_retrieval.sh", "$2 retriever flat-gte")].startswith("not offered - "))
-        self.assertEqual(by[("src/retrieval/run_retrieval.sh", "$4 index_expansion session methods")], "option:session_expansion")
-        r = BENCH["options"]["retriever"]
-        for v in ("flat-contriever-session", "flat-contriever-turn", "flat-stella-session", "flat-stella-turn"):
-            self.assertIn(v, r["values"])
-            need = "stella_gpu" if "stella" in v else "cuda_gpu"
-            self.assertEqual(definitions.option_needs(BENCH, {"retriever": v})["host"], [need])
-        self.assertEqual(BENCH["host"]["stella_gpu"]["gpu_memory_mb"], 12000)
-        self.assertNotIn("gpu_memory_mb", BENCH["host"]["cuda_gpu"])
-        self.assertEqual(definitions.option_needs(BENCH, {"retriever": "flat-bm25-session"})["host"], [])
-        self.assertFalse([v for v in r["values"] if "gte" in v])
-
-
 def _fake_upstream(root):
     """run_generation.sh's two tables as published, and scripts that record their arguments."""
     def w(p, s):

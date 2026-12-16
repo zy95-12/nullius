@@ -110,7 +110,7 @@ class TrialCalls(unittest.TestCase):
         self.assertEqual(result["pictures"][0]["url"], f"/trial/calls-run/kept__u0001/picture/{sha(P2)}")
         self.assertEqual([s["step_id"] for s in data["selected"]["steps"]], [3])
         flat = self.get("/trial/calls-run/kept__u0001/conversation", query_string={"kind": "all"}).get_json()
-        self.assertEqual((flat["kind"], flat["total"]), ("all", 3))          # the flat list of steps, kept as a filter
+        self.assertEqual((flat["kind"], flat["total"], flat["matches"], len(flat["rows"])), ("all", 2, 2, 3))   # the header's "2 steps": the user's prompt is listed, not counted
 
         record, _ = self.tab("record__u0002")
         self.assertIn('data-kind="calls"', record)
@@ -126,14 +126,14 @@ class TrialCalls(unittest.TestCase):
         self.assertIn('<button type="button" data-kind="all" aria-pressed="true">All steps</button>', plain)
         steps = self.get("/trial/calls-run/plain__u0003/conversation", query_string={"kind": "calls"}).get_json()
         self.assertNotIn("view", steps)                   # no call is inferred: the steps, as today
-        self.assertEqual(steps["total"], 3)
+        self.assertEqual(steps["total"], 2)
 
     def test_the_artifacts_tab_counts_the_pictures_sent_and_links_the_conversation(self):
         _, html = self.tab("kept__u0001")
         tab = re.search(r'<section class="trial-tab" id="trial-artifacts".*?</section>', html, re.S).group(0)
         row = re.search(r'<tr class="artifact-pictures">(.*?)</tr>', tab, re.S).group(1)
         self.assertIn("Pictures sent to the model <span class=\"muted\">· 3</span>", row)
-        self.assertIn(f"{3 * len(P1) / 1024:.2f} KB", row)
+        self.assertIn(parse.size(3 * len(P1)), row)
         self.assertIn('href="/trial/calls-run/kept__u0001?tab=conversation" data-open-tab="conversation">Conversation</a>', row)
         _, plain = self.tab("record__u0002")                     # a call record with no store keeps no picture
         self.assertNotIn("artifact-pictures", plain)

@@ -121,8 +121,6 @@ class Install(unittest.TestCase):
         self.assertTrue(all("OPENAI_API_KEY" not in e for e in seen))
 
 
-# -- the catalogue's drivers against their upstream ---------------------------
-
 def _installed(key: str):
     """The benchmark, its upstream and its driver's environment, when both are
     installed under STANDARD_DIR; None otherwise."""
@@ -1165,6 +1163,149 @@ if __name__ == "__main__":
         self.assertTrue(self.control(p, "shop__task_h1", "nop")[1]["passed"])  # its seed state already passes
         with self.assertRaisesRegex(jsonl.Failed, "node"):
             self.control(self.driver(PATH=os.path.join(self.tmp, "no-node")), "shop__task_e1", "nop")
+
+    def external_upstream(self):
+        """The upstream interfaces the external adapter uses, with a browser whose click changes task state."""
+        files = {
+            "agents.py": '''
+from dataclasses import dataclass
+@dataclass
+class AgentResult:
+    elapsed: float
+    steps: int
+    is_done: bool
+    final_result: str
+    errors: list
+class BrowserUseAgent:
+    def __init__(self, llm, timeout, **kwargs):
+        self.timeout = timeout
+    async def setup(self, server_url):
+        self._session = {"starred": False}
+    async def teardown(self):
+        pass
+''',
+            "tasks.py": '''
+import json
+from pathlib import Path
+def load_tasks(app, suite):
+    return json.loads(Path(app, suite + ".json").read_text())
+''',
+            "run_eval_parallel.py": '''
+import json, subprocess, sys
+async def worker(worker_id, task_queue, results, results_lock, *, agent_factory, web_app_dir,
+                 run_dir, env_host, port, use_vision, max_steps):
+    agent = agent_factory(timeout=30, use_vision=use_vision, max_steps=max_steps, headless=True)
+    await agent.setup("http://127.0.0.1:%s" % port)
+    task = await task_queue.get()
+    where = run_dir / task["id"]
+    where.mkdir(parents=True)
+    try:
+        answer = await agent.run(task["instruction"], "http://127.0.0.1:%s" % port, where)
+        result = {"task_id": task["id"], "passed": agent._session["starred"],
+                  "verifier_message": "the verifier read the browser's state", "steps": answer.steps,
+                  "is_done": answer.is_done, "final_result": answer.final_result, "errors": answer.errors}
+        (where / "result.json").write_text(json.dumps(result))
+        results.append(result)
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        (run_dir / "child.pid").write_text(str(child.pid))
+    finally:
+        await agent.teardown()
+        (run_dir / "closed").write_text("closed")
+''',
+            "mcp/__init__.py": "",
+            "mcp/types.py": '''
+class ListToolsRequest:
+    def __init__(self, **kwargs):
+        pass
+''',
+            "browser_use/__init__.py": "",
+            "browser_use/mcp/__init__.py": "",
+            "browser_use/mcp/server.py": '''
+import json
+from types import SimpleNamespace
+from mcp.types import ListToolsRequest
+class Tool:
+    def __init__(self, name):
+        self.name = name
+    def model_dump(self, **kwargs):
+        return {"name": self.name, "description": "upstream's own description", "inputSchema": {"type": "object"}}
+class BrowserUseServer:
+    def __init__(self):
+        self.server = SimpleNamespace(request_handlers={ListToolsRequest:self.list})
+    async def list(self, req):
+        names = ["browser_click", "browser_get_state", "browser_extract_content", "retry_with_browser_use_agent", "browser_close_all"]
+        return SimpleNamespace(root=SimpleNamespace(tools=[Tool(n) for n in names]))
+    async def _execute_tool(self, name, arguments):
+        if name == "browser_click":
+            self.browser_session["starred"] = True
+            return "clicked"
+        return json.dumps({"title": "Mailbox", "screenshot": "cG5n"})
+''',
+        }
+        for name, text in files.items():
+            path = Path(self.up, "evaluation", name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+
+    def browser_session(self, p):
+        self.external_upstream()
+        workspace = os.path.join(self.tmp, "agent", "workspace")
+        got = p.request("setup", unit="shop__task_e1", dir=workspace, participant="agent")
+        conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        conn.connect(got["mcp"][0]["args"][1])
+        self.addCleanup(conn.close)
+        stream = conn.makefile("rwb")
+        self.addCleanup(stream.close)
+        def request(method, **params):
+            stream.write((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n").encode())
+            stream.flush()
+            return json.loads(stream.readline())
+        self.assertIn("result", request("tools/list"))
+        before = request("tools/call", name="browser_get_state")
+        self.assertIn("the task is not running", before["error"]["message"])
+        p.request("task_given", unit="shop__task_e1", dir=workspace)
+        return workspace, got, request
+
+    def test_external_agent_uses_upstream_browser_tools_then_the_verifier_reads_its_state(self):
+        p = self.driver(PYTHONPATH=str(self.ENTRY.parents[3]))
+        workspace, got, request = self.browser_session(p)
+        self.assertIn("Star an email.", got["prompt"])
+        self.assertEqual(got["agent_seconds"], 30)
+        tools = request("tools/list")["result"]["tools"]
+        self.assertEqual([t["name"] for t in tools], ["browser_click", "browser_get_state"])
+        self.assertEqual(tools[0]["description"], "upstream's own description")
+        self.assertIn("error", request("tools/call", name="retry_with_browser_use_agent"))
+        state = request("tools/call", name="browser_get_state")["result"]["content"]
+        self.assertEqual(state[1], {"type": "image", "data": "cG5n", "mimeType": "image/png"})
+        self.assertNotIn("screenshot", json.loads(state[0]["text"]))
+        request("tools/call", name="browser_click", arguments={"index": 7})
+        result = p.request("score", unit="shop__task_e1", dir=workspace, answer="Done", transcript=[])
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["detail"]["verifier"], "the verifier read the browser's state")
+        self.assertEqual(result["detail"]["steps"], 2)
+        evidence = Path(workspace).parent / "verifier/webarena-infinity/external"
+        self.assertTrue((evidence / "task_e1/result.json").exists())
+        child = int((evidence / "child.pid").read_text())
+        state = Path(f"/proc/{child}/stat")
+        for _ in range(50):
+            if not state.exists() or state.read_text().split()[2] == "Z":
+                break
+            threading.Event().wait(0.01)
+        else:
+            os.kill(child, 9)
+            self.fail("the worker's child survived its cleanup")
+        self.assertFalse(Path(got["mcp"][0]["args"][1]).exists())
+        self.assertFalse(Path(self.up, "sanity-seen.json").exists())       # not the nop control
+
+    def test_external_agent_final_text_does_not_replace_the_browser_verdict_and_end_closes_it(self):
+        p = self.driver(PYTHONPATH=str(self.ENTRY.parents[3]))
+        workspace, got, _ = self.browser_session(p)
+        result = p.request("score", unit="shop__task_e1", dir=workspace, answer="I starred the email", transcript=[])
+        self.assertFalse(result["passed"])
+        workspace, got, _ = self.browser_session(p)
+        p.request("end", unit="shop__task_e1", dir=workspace)
+        self.assertFalse(Path(got["mcp"][0]["args"][1]).exists())
+        self.assertTrue(Path(workspace).parent.joinpath(".work/webarena-infinity/results/external/closed").exists())
 
     def test_a_runner_that_never_ends_is_stopped_with_the_drivers_reason_before_the_cores_limit(self):
         """The core waits for answer on its monotonic clock; the driver's bound fires first, its reason said,

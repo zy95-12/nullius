@@ -257,7 +257,10 @@ def _setup(other: dict) -> dict:
     the paper's: only the original's do; and the benchmark's own agent it ran (``agent``), when it has them."""
     if other.get("_kind") != "upstream":
         return {}
+    if "_recorded_setup" in other:
+        return {"setup": other["_recorded_setup"]} if other["_recorded_setup"] else {}
     return {"setup": {"name": other["key"], **({"agent": other["agent"]} if other.get("agent") else {}),
+                      "answerer": other.get("answerer", "pipeline"), "label": other.get("label", "Benchmark pipeline"),
                       "asked": other.get("asked", ""), "sent": other.get("sent", ""),
                       "comparable_with_paper": bool(other.get("comparable"))}}
 
@@ -420,7 +423,7 @@ def trace_from_run(trajectory: dict, calls: List[dict], other: dict, produce: tu
     begin, finish = produce if produce else (None, None)
     begin = min(_ns(begin) or first, first)
     finish = max([_ns(finish) or 0] + ends(spans + turns + waits))
-    session = _span("session", str(other.get("key") or "agent"), "session", "nullius", begin, finish)
+    session = _span("session", str(other.get("label") or other.get("key") or "Execution"), "session", "nullius", begin, finish)
     for span in sorted(spans, key=lambda s: s["start_ns"]):
         holder = next((t for t in reversed(turns) if t["start_ns"] <= span["start_ns"]), session)
         span["parent_span_id"] = holder["span_id"]
@@ -434,9 +437,9 @@ def trace_from_run(trajectory: dict, calls: List[dict], other: dict, produce: tu
         wait["parent_span_id"] = "session"
     session["children"] = sorted(session["children"] + turns + waits, key=lambda s: s["start_ns"])
     return {"schema_version": otel.SCHEMA, "producer": "app/nullius/standard/runner/job.py", "trial_name": trajectory.get("session_id") or "",
-            "session_id": trajectory.get("session_id") or "", "agent": trajectory.get("agent") or {},
+            "session_id": trajectory.get("session_id") or "", "agent": trajectory.get("agent") or {}, **_setup(other),
             "clock": {"source": "this machine's clock, as the relay and the ACP client saw each call",
-                      "note": "wall_ns is the agent's window; a tool call's time is what the agent reported"},
+                      "note": "wall_ns is the execution window; a tool call's time is what its caller reported"},
             "spans": [session], "totals": breakdown([session], finish - begin).as_totals()}
 
 
@@ -472,6 +475,10 @@ def backfill_trace(trial_dir: str, write: bool = False) -> str:
         kind = (json.load(f).get("standard") or {}).get("kind")
     info = res.get("agent_info") or {}
     other = {"key": info.get("name"), "_kind": kind, "upstream": {"version": info.get("version")}}
+    recorded = res["standard"].get("setup") or {}
+    other["_recorded_setup"] = recorded
+    if recorded:
+        other.update(key=recorded.get("name") or other["key"], label=recorded.get("label"))
     calls_at = os.path.join(agent_dir, "calls.jsonl")
     calls = _jsonl(calls_at) if os.path.isfile(calls_at) else []
     simulated_at = os.path.join(agent_dir, "simulator-calls.jsonl")
@@ -664,9 +671,12 @@ def write_trial(trial_dir: str, *, job: str, bench: dict, other: dict, model: st
     simulator_calls = (role_calls or {}).get("simulator") or []
     if simulator_calls:
         _write(os.path.join(trial_dir, "agent", "simulator-calls.jsonl"), "".join(json.dumps(c) + "\n" for c in simulator_calls))
+    # one line a call, whatever its error says: a provider's error can hold several
     _write(os.path.join(trial_dir, "agent", "gateway.log"),
-           "".join(f"{iso(c.get('t0'))} {c.get('model')} status {c.get('status')} {c.get('error') or ''}\n" for c in calls))
+           "".join(" ".join(f"{iso(c.get('t0'))} {c.get('model')} status {c.get('status')} {c.get('error') or ''}".splitlines()) + "\n"
+                   for c in calls))
     if trajectory is not None:
+        trajectory = {**trajectory, **_setup(other)}
         _write(os.path.join(trial_dir, "agent", "trajectory.json"), json.dumps(trajectory, indent=1))
         try:
             timeline = trace_from_run(trajectory, calls, other, produce, simulator_calls)
@@ -715,7 +725,7 @@ def write_config(job_dir: str, *, job: str, bench: dict, other: dict, model: str
                  concurrency: int, granted: bool, judge: str = "", backend: str = "local", image: str = "", boat_size: str = "",
                  options: Optional[dict] = None, launch: str = "", suite: Optional[dict] = None, shard: Optional[dict] = None, repeat: int = 1,
                  retries: int = 0, bench_options: Optional[dict] = None,
-                 simulator: str = "", prices: Optional[dict] = None, units_file: Optional[dict] = None, regression: Optional[dict] = None,
+                 simulator: str = "", prices: Optional[dict] = None, units_file: Optional[dict] = None,
                  task_set: Optional[dict] = None, start_with: Optional[dict] = None,
                  constraints: Optional[dict] = None, timeouts: Optional[dict] = None, max_turns: Optional[int] = None,
                  max_calls: Optional[int] = None, served_by: Optional[Dict[str, List[str]]] = None,
@@ -778,7 +788,6 @@ def write_config(job_dir: str, *, job: str, bench: dict, other: dict, model: str
                                 **({"network": network} if network else {}),
                                 **({"simulator": simulator} if simulator else {}), **({"options": options} if options else {}), **({"benchmark_options": bench_options} if bench_options else {}), **_control(other), **_setup(other),
                                 **({"launch": launch} if launch else {}), **({"suite": suite} if suite else {}), **({"shard": shard} if shard else {}),
-                                **({"regression": regression} if regression is not None else {}),
                                 **({"units_file": units_file} if units_file else {}),
                                 **({"task_set": task_set} if task_set else {}),
                                 **({"start_with": start_with} if start_with else {}),

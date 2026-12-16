@@ -509,7 +509,6 @@ class Routes(unittest.TestCase):
         self.assertEqual(self.relay.calls("u1"), [])
 
     def test_the_driver_reads_the_relays_own_record_of_the_judge_route(self):
-        """The driver reads the relay's own record of the judge route, as run.Run writes it."""
         other, _ = definitions.setup(bench(), "original", "MiniMax-M3", "openrouter")
         unit = types.SimpleNamespace(base=f"http://127.0.0.1:{self.up.server_address[1]}/api/v1", key="sk-real", call_seconds=relay.TIMEOUT, max_calls=None,
                                      other=other, provider="openrouter", backend="local", model=other["sent"],

@@ -12,7 +12,7 @@ Software engineering: fix a real GitHub issue so the failing tests pass.
 <tr><th>Runs on</th><td>Nullius, Harbor</td></tr>
 <tr><th>Tasks</th><td>500</td></tr>
 <tr><th>Paper</th><td><a href="https://openreview.net/forum?id=VTF8yNQM66">SWE-bench: Can Language Models Resolve Real-world Github Issues?</a>, ICLR · 2024</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>workspace/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets

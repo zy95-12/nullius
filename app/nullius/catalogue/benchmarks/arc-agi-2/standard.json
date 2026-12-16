@@ -59,6 +59,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "model",
       "summary": "ARC Prize's testing harness runs its own main.py on one task with one of its own model configurations, chosen by name: the configuration holds the model, the API, the token limit, reasoning and streaming.\n\nIts prompt, one call per answer, two answers for each test input, each asked once more when the call fails or no grid can be read.\n\nIts own scorer gives the task the share of its test inputs solved by either answer. The mean over the 120 tasks is its final score.",
       "models": [
         "gpt-5-2025-08-07-high",

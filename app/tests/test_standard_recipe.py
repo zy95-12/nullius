@@ -6,6 +6,7 @@ ahead; and a run started by Nullius reads the key it was handed, not
 app/.env."""
 from __future__ import annotations
 
+import io
 import os
 import json
 from pathlib import Path
@@ -17,7 +18,7 @@ from unittest.mock import patch
 
 from nullius import providers
 from nullius.standard import cli
-from nullius.standard.contract import definitions
+from nullius.standard.contract import definitions, match
 from nullius.standard.pages import recipe
 from nullius.standard.proofs import conform
 
@@ -47,7 +48,7 @@ class Compile(unittest.TestCase):
         rows = {row[1]: row[0] for row in out["review"]}
         self.assertEqual(rows["Retrieval"], recipe.STEP["agent"])
         self.assertNotIn("Procedure", rows)
-        self.assertIn([recipe.STEP["agent"], "Participant", "LoCoMo 3eb6f2c · its own procedure"], out["review"])   # what runs, named as the Benchmark row
+        self.assertIn([recipe.STEP["agent"], "Setup", "Benchmark pipeline"], out["review"])   # what runs, named as the Benchmark row
 
     def test_time_limits_are_forced_in_seconds_on_every_job_and_turns_only_on_a_conversation(self):
         out = recipe.compile(a_recipe(timeouts={"agent": 30, "verify": 1.5, "setup": ""}, turns=40), defs())
@@ -87,9 +88,78 @@ class Compile(unittest.TestCase):
         self.assertEqual([p["id"] for p in out["parts"]], ["fake"])
         for secret in ("sk-", "OPENAI_API_KEY=", "app/.env"):
             self.assertNotIn(secret, out["script"])
-        self.assertEqual([row[1] for row in out["review"]], ["Benchmark", "Runner", "Dataset", "Agent", "Model", "Scope", "Where"])
+        self.assertEqual([row[1] for row in out["review"]], ["Benchmark", "Runner", "Dataset", "Setup", "Model", "Scope", "Where"])
         self.assertNotIn("--shard", out["script"])                                          # one machine: no shard
         self.assertEqual([(sh["where"], sh["name"]) for sh in out["shards"]], [("local", "fake-0101-120000")])
+
+    def test_an_agents_cli_runs_with_kit_scores_of_its_own(self):
+        """An agent with ACP and a CLI: the run's way is an option, the pair fits on the ports that way can be given,
+        and each way's kit scores are shown, never a reason to refuse it."""
+        fake = definitions.load("agent", ROOT)[0][0]
+        start = dict(fake["start"], command=["python3", "{here}/cli.py", "{prompt}"], resume=["python3", "{here}/cli.py", "-c", "{prompt}"])
+        both = definitions.resolve(dict(fake, start=start, proven=dict(fake["proven"], cli={})))
+        d = defs()
+        d["agent"] = [dict(both, _here=fake["_here"], _kind="agent", _ref="fake@1.0", _version="1.0", _default="1.0",
+                           upstream=dict(both.get("upstream") or {}, version="1.0"))]          # a version: its title names it
+        self.assertEqual(recipe.compile(a_recipe(), d)["errors"], [])
+        out = recipe.compile(a_recipe(options={"way": "cli"}), d)
+        self.assertEqual(out["errors"], [])                                                          # no kit run that way: it runs
+        self.assertIn(" · CLI · kits agent.task/v1 not run", dict((r[1], r[2]) for r in out["review"])["Setup"])
+        both["proven"]["cli"].update({p: fake["proven"][p] for p in ("agent.task/v1", "agent.workspace/v1")})
+        out = recipe.compile(a_recipe(options={"way": "cli"}), d)
+        self.assertEqual(out["errors"], [])
+        self.assertIn(f" · CLI · kits agent.task/v1 {fake['proven']['agent.task/v1']['passed']}", dict((r[1], r[2]) for r in out["review"])["Setup"])
+        self.assertIn("--option way=cli ", out["script"])
+        # a conversation in a Boat VM: each turn's start would send its workspace again, as run.Run refuses it
+        d["benchmark"] = [dict(x, needs=[*x["needs"], "agent.conversation/v1"]) if x["key"] == "fakebench" else x for x in d["benchmark"]]
+        both["proven"]["cli"]["agent.conversation/v1"] = fake["proven"]["agent.task/v1"]
+        out = recipe.compile(a_recipe(options={"way": "cli"}, backend="boat"), d)
+        self.assertEqual([(e["step"], e["message"]) for e in out["errors"]],
+                         [(recipe.STEP["where"], f"{fake['label']} 1.0's CLI cannot hold a conversation in a Boat VM: choose ACP, or Hosts.")])
+        self.assertNotIn("Boat VM", str(recipe.compile(a_recipe(options={"way": "acp"}, backend="boat"), d)["errors"]))   # over ACP it can
+        # a recipe naming no way runs it over ACP, whichever way's kits passed
+        out = recipe.compile(a_recipe(), d)
+        self.assertEqual(out["errors"], [])
+        self.assertNotIn("--option way=cli", out["script"])
+        self.assertIn(" · ACP · kits agent.task/v1 ", dict((r[1], r[2]) for r in out["review"])["Setup"])
+        self.assertEqual(match.table(d["benchmark"], d["agent"], [])["fakebench"]["fake@1.0"], [])
+        # without its resume, its CLI cannot be given a conversation: the one refusal left, that way alone
+        d["agent"][0]["start"] = dict(start); del d["agent"][0]["start"]["resume"]
+        self.assertIn("agent.conversation/v1", str(recipe.compile(a_recipe(options={"way": "cli"}), d)["errors"]))
+        self.assertEqual(recipe.compile(a_recipe(), d)["errors"], [])
+        d["agent"][0]["start"] = start
+        bench = next(x for x in d["benchmark"] if x["key"] == "fakebench")
+        with patch.object(definitions, "get", lambda kind, key, *a, **k: bench), \
+                patch.object(definitions, "load", lambda kind, *a, **k: (d["agent"], [])), \
+                patch("sys.stdout", new_callable=io.StringIO) as said:
+            cli.main(["fit", "fakebench"])
+        self.assertIn("✓ fake@1.0 (kits agent.task/v1 ", said.getvalue())
+        self.assertIn("✓ fake@1.0 through its CLI (--option way=cli) (kits agent.task/v1 ", said.getvalue())
+        with patch.object(definitions, "load", lambda kind, *a, **k: (d["agent"], [])):
+            entry = lambda **k: recipe.entries("agent", benches=[bench], **k)["entries"][0]
+            why = lambda **k: entry(**k)["fits"][0]["why"]
+            self.assertEqual((why(), why(way="acp"), why(way="cli")), ([], [], []))   # the list the Agents page and the builder share
+            state = lambda **k: {r["port"]: r["state"] for r in entry(**k)["ports"]}
+            self.assertEqual(state()["agent.conversation/v1"], "proven")                 # its ports: a port either way proves
+            self.assertEqual(state(way="acp")["agent.conversation/v1"], "not run")
+        # its ACP drops the workspace (`lacks`): a recipe naming no way takes its CLI and says so; one naming ACP is
+        # refused, pointing to its CLI, never switched; the page and the entry say which ways can run it
+        lacking = dict(d["agent"][0], lacks={"acp": ["agent.workspace/v1"]})
+        o = d["agent"][0] = dict(lacking, offers=definitions.offers_of(lacking))
+        self.assertEqual((match.ways(bench, o), match.way(bench, o), match.other_way(bench, o, "acp"), match.other_way(bench, o, None),
+                          match.other_way(bench, o, "cli")), (["cli"], "cli", "cli", "cli", None))
+        self.assertEqual((match.table(d["benchmark"], d["agent"], [])["fakebench"]["fake@1.0"],
+                          match.way_table(d["benchmark"], d["agent"])["fakebench"]), ([], {"fake@1.0": ["cli"]}))
+        out = recipe.compile(a_recipe(), d)
+        self.assertEqual(out["errors"], [])
+        self.assertIn("--option way=cli ", out["script"])
+        self.assertIn(" · CLI · kits ", dict((r[1], r[2]) for r in out["review"])["Setup"])
+        said = [e["message"] for e in recipe.compile(a_recipe(options={"way": "acp"}), d)["errors"]]
+        self.assertRegex(" ".join(said), r"cannot run .*agent\.workspace/v1.*\. Its CLI can: set Interface to CLI\.")
+        with patch.object(definitions, "load", lambda kind, *a, **k: (d["agent"], [])):
+            fit = lambda **k: {x: recipe.entries("agent", benches=[bench], **k)["entries"][0]["fits"][0][x] for x in ("why", "way", "ways")}
+            self.assertEqual(fit(), {"why": [], "way": "cli", "ways": ["cli"]})
+            self.assertEqual((bool(fit(way="acp")["why"]), fit(way="acp")["way"]), (True, "acp"))
 
     def test_several_agents_are_one_run_a_job_each(self):
         twin = dict(definitions.load("agent", ROOT)[0][0], key="twin", label="Twin agent")
@@ -97,7 +167,7 @@ class Compile(unittest.TestCase):
         self.assertEqual(out["errors"], [])
         self.assertEqual([j["name"] for j in out["jobs"]], ["fake-0101-120000-fake", "fake-0101-120000-twin"])
         self.assertEqual([p["id"] for p in out["parts"]], ["fake", "twin"])                 # one part each, one after the other
-        self.assertEqual([r[1] for r in out["review"]].count("Agent"), 2)
+        self.assertEqual([r[1] for r in out["review"]].count("Setup"), 2)
         self.assertFalse(out["keyless"])                                                    # an agent calls a model
         self.assertEqual(recipe.compile(a_recipe(others=["fake", "fake"]), defs())["jobs"][0]["name"], "fake-0101-120000")   # once each
         self.assertEqual(recipe.compile(a_recipe(others=[], other=""), defs())["errors"][0]["step"], recipe.STEP["agent"])   # nothing chosen: who runs it
@@ -147,7 +217,7 @@ class Compile(unittest.TestCase):
         mem = recipe.compile(a_recipe(benchmark="fakememo", other="fakemem", unsandboxed=False), defs())
         self.assertEqual(mem["errors"], [])
         self.assertNotIn("--unsandboxed", mem["script"])
-        self.assertEqual(mem["review"][3][1], "Module")
+        self.assertEqual(mem["review"][3][1], "Setup")
 
     def test_an_agent_benchmark_does_not_take_a_feature(self):
         out = recipe.compile(a_recipe(other="fakemem"), defs())
@@ -166,6 +236,22 @@ class Compile(unittest.TestCase):
         self.assertEqual(out["confirm"], "Run all 4 tasks of Fake bench with Fake agent?")
         self.assertIn("-j 1", out["script"])
         self.assertIn("1 at a time", [row[2] for row in out["review"] if row[1] == "Scope"][0])
+
+    def test_an_agent_where_every_unit_needs_a_container_is_refused_local_processes(self):
+        d = defs()
+        boxed = dict(definitions.find(d["benchmark"], "fakebench"), environments={"task": {"summary": "s"}})
+        d["benchmark"] = [boxed if b["key"] == "fakebench" else b for b in d["benchmark"]]
+        where = lambda **kw: [e["message"] for e in recipe.compile(a_recipe(**kw), d)["errors"] if e["step"] == recipe.STEP["where"]]
+        self.assertEqual(where(), ["Every task of Fake bench needs a container: choose Container."])   # said once
+        self.assertEqual(where(backend="container"), [])
+        said = io.StringIO()
+        with patch.object(cli, "_bench", lambda k: boxed), \
+                patch.object(cli, "_other", lambda k: definitions.find(d["agent"], "fake")), patch("sys.stdout", said):
+            try:
+                cli.main(["run", "fakebench", "fake", "--model", "m"])
+            except SystemExit:
+                pass
+        self.assertIn("refused: every task of Fake bench needs a container: run it with --backend container", said.getvalue())
 
     def test_units_at_a_time_and_attempts_are_what_the_command_takes(self):
         got = []
@@ -439,6 +525,15 @@ class Choices(unittest.TestCase):
             c = recipe.choices()
         self.assertNotIn("example-mem", [o["key"] for o in c["modules"]])
 
+    def test_an_entrys_versions_keep_its_files_order(self):
+        """The Agents page and the builder list versions as the entry's page does: sorted as text, 0.2.10 would come first."""
+        fake = definitions.load("agent", ROOT)[0][0]
+        versions = [dict(fake, _ref=f"fake@{v}", _version=v, upstream=dict(fake.get("upstream") or {}, version=v))
+                    for v in ("0.2.10", "0.2.9", "0.2.7")]
+        bench = next(x for x in defs()["benchmark"] if x["key"] == "fakebench")
+        with patch.object(definitions, "load", lambda kind, *a, **k: (versions, [])):
+            listed = recipe.entries("agent", benches=[bench], every=True)["entries"]
+        self.assertEqual([e["d"]["_version"] for e in listed], ["0.2.10", "0.2.9", "0.2.7"])
 
     def test_another_version_carries_its_whole_page_so_choosing_it_changes_every_step(self):
         b = next(x for x in recipe.choices()["benchmarks"] if x["key"] == "osworld1")

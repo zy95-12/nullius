@@ -287,6 +287,9 @@ def read_trial(trial_dir, pass_threshold, ignore_tool=None):
     info = r.get("agent_info") or {}
     cfg_agent = ((r.get("config") or {}).get("agent")) or {}
     model = info.get("model_info") or {}
+    setup = (r.get("standard") or {}).get("setup") or {}
+    name = info.get("name") or cfg_agent.get("name") or (traj or {}).get("agent_name")
+    label = (setup.get("label") or "Benchmark pipeline") if setup and name == setup.get("name") else name
     return dict(
         dir=trial_dir, trial=os.path.basename(trial_dir), task=r.get("task_name") or os.path.basename(trial_dir),
         reward=reward, rewards=rewards, passed=(reward is not None and reward >= pass_threshold),
@@ -298,7 +301,7 @@ def read_trial(trial_dir, pass_threshold, ignore_tool=None):
         exec_s=span(r.get("agent_execution")), verifier_s=span(r.get("verifier")),
         in_tok=ar.get("n_input_tokens"), out_tok=ar.get("n_output_tokens"), cache_tok=ar.get("n_cache_tokens"),
         cost=ar.get("cost_usd"),
-        agent=info.get("name") or cfg_agent.get("name") or (traj or {}).get("agent_name"),
+        agent=label, setup=setup,
         agent_version=info.get("version") or (traj or {}).get("agent_version"),
         model=(model.get("name") if isinstance(model, dict) else None) or cfg_agent.get("model_name") or (traj or {}).get("model"),
         traj=traj,

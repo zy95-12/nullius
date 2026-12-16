@@ -42,7 +42,7 @@
 .st-value { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .st-shown { font-family: var(--mono); font-size: 13px; letter-spacing: .08em; margin-right: auto; }
 .st-field.removed .st-shown { letter-spacing: 0; font-family: var(--sans); color: var(--bad); }
-.st-input { min-height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: 13px var(--mono); }
+.st-input { min-height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--text-faint); border-radius: 8px; background: var(--bg); color: var(--text); font: 13px var(--mono); }
 .st-input:focus { outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .st-input[hidden] { display: none; }
 .st-note { margin: 0; font-size: 12px; color: var(--text-dim); }
@@ -201,7 +201,7 @@
 .settings-dialog .field.grow { flex: 2 1 16ch; }
 .settings-dialog .field.port { flex: 0 0 90px; }
 .settings-dialog .fl { margin-bottom: 0; }
-.settings-dialog input[type=text], .settings-dialog input[type=password], .settings-dialog input[type=number] { width: 100%; box-sizing: border-box; font: 14px/1.4 var(--sans); padding: 11px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); }
+.settings-dialog input[type=text], .settings-dialog input[type=password], .settings-dialog input[type=number] { width: 100%; box-sizing: border-box; font: 14px/1.4 var(--sans); padding: 11px 12px; border: 1px solid var(--text-faint); border-radius: 7px; background: var(--bg); color: var(--text); }
 .settings-dialog input:focus { outline: none; border-color: var(--accent); }
 .settings-dialog .auth-cards { display: grid; gap: 6px; margin-top: 6px; }
 .settings-dialog .auth-card { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); cursor: pointer; }

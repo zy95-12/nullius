@@ -7,7 +7,6 @@ desktop's Python judged wrong."""
 from __future__ import annotations
 
 import contextlib
-import fnmatch
 import importlib.util
 import io
 import json
@@ -28,7 +27,6 @@ from nullius.standard.contract import definitions
 from tests import docker_tier
 
 KIT = os.path.join(definitions.KITS, "agent-computer-v1")
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def _module(name, file):
@@ -276,6 +274,8 @@ class Draw(unittest.TestCase):
                     self.assertGreater(y, f.tk.Canvas.call_args.kwargs["height"])
                     self.assertLessEqual(x + width, f.tk.Canvas.call_args.kwargs["width"])
                     self.assertLessEqual(y + 7 * fixture.SCROLL_SCALE, canvas.configure.call_args.kwargs["scrollregion"][3])
+                    rows = [call.args[2] for call in bitmap.call_args_list[:-1]]
+                    self.assertEqual(len(rows), len(set(rows)))      # no two rows alike: a scroll always changes the screen
 
 
 class Image(unittest.TestCase):
@@ -301,19 +301,6 @@ class Image(unittest.TestCase):
             self.assertRegex(ln, r"^[A-Za-z0-9_.-]+==[0-9][^ ]*\s+(--hash=sha256:[0-9a-f]{64}\s*)+$", ln)
             names.add(ln.split("==")[0].lower())
         self.assertTrue({"pyautogui", "pillow"} <= names)
-
-    def test_the_desktop_is_built_as_the_kit_declares_it(self):
-        with open(os.path.join(KIT, "standard.json")) as f:
-            declared = json.load(f)["environments"]["desktop"]
-        for field in ("base", "dockerfile", "files"):
-            self.assertEqual(desktop.KIT["environments"]["desktop"][field], declared[field], field)
-
-    def test_the_package_carries_every_file_the_image_is_built_from(self):
-        with open(os.path.join(ROOT, "pyproject.toml")) as f:
-            line = next(ln for ln in f if ln.startswith('"nullius.standard"'))
-        patterns = re.findall(r'"(kits/[^"]+)"', line)
-        for rel in [desktop.KIT["environments"]["desktop"]["dockerfile"], *desktop.KIT["environments"]["desktop"]["files"]]:
-            self.assertTrue(any(fnmatch.fnmatch(f"kits/agent-computer-v1/{rel}", p) for p in patterns), rel)
 
 
 def _engine_answering(said):

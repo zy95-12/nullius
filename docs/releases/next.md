@@ -1,7 +1,0 @@
-**Next release**
-
-- **Upgrading.** Stop every web UI on a profile before upgrading: runs, workspaces and judgements now change under one profile lock, which an older web UI does not take.
-- **Delete.** A launch or a workspace goes in one move into `.deleting/`, refused while a run of it, a copy back or a rerun is going; a Delete cut short is finished at the next start.
-- **Leaderboard.** Scores come from task labels (`labels.json`), compared on the tasks rows share. Saved Scoring weights stop counting: `scoring.json` is no longer read and is kept where it is. The Scoring view is gone; `task_parts` in a benchmark definition no longer has an effect: `nullius standard check` warns, the definition still loads. `/api/leaderboard/comparison` is gone: choose versions with `hide_version` on `/api/leaderboard`.
-- **Leaderboard scoring function.** The view, the unchecked labels and the function are in the page's *Scoring* dialog: *Counts*, the default, *Weight vector*, one weight per axis for Overall, or *Weight matrix*, one weight per benchmark and axis. `--function counts|vector|matrix` on the command. Every weight starts at 1: the matrix then gives each benchmark an equal share of an axis. Under a weighted function Overall is an average of the axes and the ranks follow it.
-- **Trace.** *Save this view* is gone: *Download* exports the filtered view. Views saved before stay in `agent/`; the trial page no longer opens them (`?trace=`).

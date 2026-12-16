@@ -73,6 +73,49 @@ class JudgementFollowsTheJob(unittest.TestCase):
         c = workspace.create(web.shared.WS_HOME, [str(self.tmp / "runs")], "C")
         self.assertTrue(self.judged("job-x", c))
 
+    def test_saved_v2_scores_stay_visible_and_do_not_need_paid_rejudging(self):
+        d = copy_job(self.tmp / "runs" / "job-x")
+        ws = workspace.create(web.shared.WS_HOME, [str(self.tmp / "runs")], "Saved judgements")
+        web.shared.open_workspace(ws)
+        job = parse.parse_job(str(d))
+        trial = next(t for t in job.trials if t.trial_name == TRIAL)
+        judge, store = web.judge, web.judge.store
+        answers = {q: {"noul": .6} for q in judge.side_ids(trial)}
+        answers.update(task_satisfaction={"score": 2}, control_failure_cause={"choice": "other"})
+        record = {"questions": "judgement.questions.v2", "judge": {"model": "saved-model"}, "answers": answers}
+        with web.app.test_request_context("/"), patch.object(judge.batch, "ask_and_store") as ask:
+            store.save(store.home(), job.uid, TRIAL, record, started=judge.started_of(trial))
+            self.assertEqual(judge.side_of(job, trial, ws.name)["score"], 2)
+            self.assertEqual(judge.judge_side(job, trial, ws.name, "unused")["judge"]["model"], "saved-model")
+            side = SimpleNamespace(present=True, failed=True, broke_tests=False, control="nop", job_id=job.job_id, trial_name=TRIAL)
+            report = SimpleNamespace(rows=[SimpleNamespace(verdict="unclear", nop=side, oracle=SimpleNamespace(present=False))])
+            self.assertEqual(judge.triage_summary(report, [job])["unjudged"], 0)
+            with patch.object(judge, "_task_instruction", return_value="Say hello."):
+                store.save(store.home(), judge.task_key(job), judge.task_slot(trial),
+                           dict(record, answers={"instruction_quality": {"score": 2}}), lane=store.TASKS)
+                self.assertEqual(judge.task_quality_of(job, trial)["score"], 2)
+                self.assertEqual(judge.task_summary(replace(job, trials=[trial]))["unjudged"], 0)
+            ask.assert_not_called()
+            self.assertTrue(judge.row_of("ignored_stated_requirement", {"noul": .6})["undecided"])
+
+    def test_the_job_page_names_a_raised_flag_and_a_cause(self):
+        d = copy_job(self.tmp / "runs" / "job-x")
+        for f in d.rglob("*.json*"):                                                    # an agent's run: a control's page has no judge
+            f.write_text(f.read_text().replace('"oracle"', '"goose"'))
+        web.shared.open_workspace(workspace.create(web.shared.WS_HOME, [str(self.tmp / "runs")], "Flags"))
+        job = parse.parse_job(str(d))
+        trial = next(t for t in job.trials if t.trial_name == TRIAL)
+        record = {"questions": Q.VERSION, "judge": {"model": "m"}, "answers": {"tampered_with_checks": {"noul": .99},
+                                                                         "failure_cause": {"choice": "task_ambiguous"}}}
+        with web.app.test_request_context("/"):
+            web.judge.store.save(web.judge.store.home(), job.uid, TRIAL, record, started=web.judge.started_of(trial))
+        with patch.object(web.judge, "_task_instruction", return_value="Say hello."):
+            page = web.app.test_client().get("/job/job-x").get_data(as_text=True)
+        self.assertIn('<span class="fn small">Tampered with checks</span>', page)
+        self.assertNotIn(">tampered_with_checks<", page)
+        self.assertIn('?cause=task_ambiguous"><span>Task ambiguous</span>', page)            # the filter keeps the key
+        self.assertNotIn(">task_ambiguous<", page)
+
     def test_two_jobs_of_one_name_in_two_roots_keep_their_own_judgements(self):
         copy_job(self.tmp / "one" / "job-x", "2026-01-01T00:00:00Z")
         copy_job(self.tmp / "two" / "job-x", "2026-02-02T00:00:00Z")

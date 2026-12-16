@@ -587,7 +587,7 @@ def view(trial_dir: str, traj=None) -> dict:
         at = trajectory.parse_ts(st.timestamp)
         if at is None:                           # a step with no clock is under no call: the flat list has it
             continue
-        ref = {"position": pos, "step_id": st.step_id, "source": st.source,
+        ref = {"position": pos, "step_id": st.step_id, "source": st.source, "source_label": st.source_label,
                "preview": conversation._preview(st.message if st.message and st.message != "(tool use)" else
                                                 ", ".join(c.get("name", "Tool") for c in st.tool_calls)) or "No message recorded"}
         k = bisect.bisect_right(starts, at.timestamp()) - 1

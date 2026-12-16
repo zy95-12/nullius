@@ -29,6 +29,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/at-spi2-common_2.52.0-1build1_all.deb",
         "{install}/hermes-libs/archives/at-spi2-common.deb",
@@ -42,6 +44,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/f/fontconfig/fontconfig_2.15.0-1.1ubuntu2_amd64.deb",
         "{install}/hermes-libs/archives/fontconfig.deb",
@@ -55,6 +59,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/f/fontconfig/fontconfig-config_2.15.0-1.1ubuntu2_amd64.deb",
         "{install}/hermes-libs/archives/fontconfig-config.deb",
@@ -68,6 +74,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb",
         "{install}/hermes-libs/archives/fonts-dejavu-core.deb",
@@ -81,6 +89,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb",
         "{install}/hermes-libs/archives/fonts-dejavu-mono.deb",
@@ -94,8 +104,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/a/alsa-lib/libasound2-data_1.2.11-1ubuntu0.5_all.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/a/alsa-lib/libasound2-data_1.2.11-1ubuntu0.5_all.deb",
         "{install}/hermes-libs/archives/libasound2-data.deb",
         "SHA256:32956095e69e419dac4ac2c2da81effbdc8e37f8bbc32fafb4459d857324ee20"
       ],
@@ -107,8 +119,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/a/alsa-lib/libasound2t64_1.2.11-1ubuntu0.5_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/a/alsa-lib/libasound2t64_1.2.11-1ubuntu0.5_amd64.deb",
         "{install}/hermes-libs/archives/libasound2t64.deb",
         "SHA256:9aa660d6a24995400f042aad895dfe77781ab58adedec32f4b0ccbba9d58bb8b"
       ],
@@ -120,6 +134,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/libatk-bridge2.0-0t64_2.52.0-1build1_amd64.deb",
         "{install}/hermes-libs/archives/libatk-bridge2.0-0t64.deb",
@@ -133,6 +149,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/libatk1.0-0t64_2.52.0-1build1_amd64.deb",
         "{install}/hermes-libs/archives/libatk1.0-0t64.deb",
@@ -146,6 +164,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/libatspi2.0-0t64_2.52.0-1build1_amd64.deb",
         "{install}/hermes-libs/archives/libatspi2.0-0t64.deb",
@@ -159,8 +179,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/a/avahi/libavahi-client3_0.8-13ubuntu6.2_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/a/avahi/libavahi-client3_0.8-13ubuntu6.2_amd64.deb",
         "{install}/hermes-libs/archives/libavahi-client3.deb",
         "SHA256:00609b52ea5a1a9e35fcee4bfba03b6ff743a8015649026cb9109c356762f4d9"
       ],
@@ -172,8 +194,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/a/avahi/libavahi-common-data_0.8-13ubuntu6.2_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/a/avahi/libavahi-common-data_0.8-13ubuntu6.2_amd64.deb",
         "{install}/hermes-libs/archives/libavahi-common-data.deb",
         "SHA256:9a03de928ae470c8d127a22dcb8fb8b582922a8f9406fc3ea879f5e98a02eab4"
       ],
@@ -185,8 +209,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/a/avahi/libavahi-common3_0.8-13ubuntu6.2_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/a/avahi/libavahi-common3_0.8-13ubuntu6.2_amd64.deb",
         "{install}/hermes-libs/archives/libavahi-common3.deb",
         "SHA256:edd1f7a4a21e70504d0872c429600f2e13fdff7775c0952145f1afeacede1c82"
       ],
@@ -198,8 +224,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libb/libbsd/libbsd0_0.12.1-1build1.1_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libb/libbsd/libbsd0_0.12.1-1build1.1_amd64.deb",
         "{install}/hermes-libs/archives/libbsd0.deb",
         "SHA256:f3857b0863ac5cfd4263e9bf6cfb1d4be88d5321e4070d5bc2b62b0949e6c86f"
       ],
@@ -211,6 +239,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/c/cairo/libcairo2_1.18.0-3build1_amd64.deb",
         "{install}/hermes-libs/archives/libcairo2.deb",
@@ -224,8 +254,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/c/cups/libcups2t64_2.4.7-1.2ubuntu7.14_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/c/cups/libcups2t64_2.4.7-1.2ubuntu7.14_amd64.deb",
         "{install}/hermes-libs/archives/libcups2t64.deb",
         "SHA256:b815a3d936718614e403035bb4a545e1323305ea624709bff2e9d94c214f9cc4"
       ],
@@ -237,6 +269,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdatrie/libdatrie1_0.2.13-3build1_amd64.deb",
         "{install}/hermes-libs/archives/libdatrie1.deb",
@@ -250,8 +284,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/d/dbus/libdbus-1-3_1.14.10-4ubuntu4.1_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/d/dbus/libdbus-1-3_1.14.10-4ubuntu4.1_amd64.deb",
         "{install}/hermes-libs/archives/libdbus-1-3.deb",
         "SHA256:5d630480f04b4b442300ce847a3fa705ea4d14d80ba6de91f99b51a4e4953b08"
       ],
@@ -263,8 +299,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm-amdgpu1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libd/libdrm/libdrm-amdgpu1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
         "{install}/hermes-libs/archives/libdrm-amdgpu1.deb",
         "SHA256:aa29b7898bae596bf07e55ba178cf8d5ea698fe83688e1b34520d86010251a7a"
       ],
@@ -276,8 +314,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm-common_2.4.125-1ubuntu0.1~24.04.2_all.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libd/libdrm/libdrm-common_2.4.125-1ubuntu0.1~24.04.2_all.deb",
         "{install}/hermes-libs/archives/libdrm-common.deb",
         "SHA256:0b60996bc18fa1545e60a47bb0fe1a7f360ec06fe62ba35fb8d8ba2a54e62166"
       ],
@@ -289,8 +329,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm-intel1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libd/libdrm/libdrm-intel1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
         "{install}/hermes-libs/archives/libdrm-intel1.deb",
         "SHA256:847195765b9ef7e7886677aeae9987aa54e496758b4e6e5a4ed2cb580b252244"
       ],
@@ -302,8 +344,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm2_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libd/libdrm/libdrm2_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
         "{install}/hermes-libs/archives/libdrm2.deb",
         "SHA256:4d3e858dd57be617c49d87c5ddcdb35df744a4f0a559981256ae2ba174718584"
       ],
@@ -315,6 +359,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libe/libedit/libedit2_3.1-20230828-1build1_amd64.deb",
         "{install}/hermes-libs/archives/libedit2.deb",
@@ -328,8 +374,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/e/elfutils/libelf1t64_0.190-1.1ubuntu0.2_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/e/elfutils/libelf1t64_0.190-1.1ubuntu0.2_amd64.deb",
         "{install}/hermes-libs/archives/libelf1t64.deb",
         "SHA256:5c801e4dcaa377b8d122f55551d9a1b846c75f126608ab053636c1472b44a008"
       ],
@@ -341,6 +389,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/f/fontconfig/libfontconfig1_2.15.0-1.1ubuntu2_amd64.deb",
         "{install}/hermes-libs/archives/libfontconfig1.deb",
@@ -354,8 +404,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/f/freetype/libfreetype6_2.13.2+dfsg-1ubuntu0.2_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/f/freetype/libfreetype6_2.13.2+dfsg-1ubuntu0.2_amd64.deb",
         "{install}/hermes-libs/archives/libfreetype6.deb",
         "SHA256:8c6d3bac5a6197fa2f48b2d56f04f3ffecaa7082eeab91b0939f97a40adc88a6"
       ],
@@ -367,6 +419,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/f/fribidi/libfribidi0_1.0.13-3build1_amd64.deb",
         "{install}/hermes-libs/archives/libfribidi0.deb",
@@ -380,8 +434,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/libgbm1_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/m/mesa/libgbm1_25.2.8-0ubuntu0.24.04.5_amd64.deb",
         "{install}/hermes-libs/archives/libgbm1.deb",
         "SHA256:e841e7d681bec57ffff70df1a9950e5ff42b0f6def7d1a98d7e8671b180bbbe8"
       ],
@@ -393,8 +449,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/g/glib2.0/libglib2.0-0t64_2.80.0-6ubuntu3.10_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/g/glib2.0/libglib2.0-0t64_2.80.0-6ubuntu3.10_amd64.deb",
         "{install}/hermes-libs/archives/libglib2.0-0t64.deb",
         "SHA256:ff1b650f655b36dfe202fdbae6bb02b363c7257b6dd23e4f95ab61f716190df3"
       ],
@@ -406,8 +464,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/g/graphite2/libgraphite2-3_1.3.14-2ubuntu0.24.04.1_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/g/graphite2/libgraphite2-3_1.3.14-2ubuntu0.24.04.1_amd64.deb",
         "{install}/hermes-libs/archives/libgraphite2-3.deb",
         "SHA256:2413ea0f6670d6610ee7c2f550551d69fa341f4b9c78e20eb397f0d1bbe914cb"
       ],
@@ -419,6 +479,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/h/harfbuzz/libharfbuzz0b_8.3.0-2build2_amd64.deb",
         "{install}/hermes-libs/archives/libharfbuzz0b.deb",
@@ -432,8 +494,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/i/icu/libicu74_74.2-1ubuntu3.2_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/i/icu/libicu74_74.2-1ubuntu3.2_amd64.deb",
         "{install}/hermes-libs/archives/libicu74.deb",
         "SHA256:1a4465788cd7b4dc9ebb48d1111794c00d3404c3a25c4b899c909258f95e1f8b"
       ],
@@ -445,8 +509,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/l/llvm-toolchain-20/libllvm20_20.1.2-0ubuntu1~24.04.3_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/l/llvm-toolchain-20/libllvm20_20.1.2-0ubuntu1~24.04.3_amd64.deb",
         "{install}/hermes-libs/archives/libllvm20.deb",
         "SHA256:f018e71c72c7a4742fb1aff9dc98b45586f42e6ea464d4918af7e3772b7f0658"
       ],
@@ -458,6 +524,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/n/nspr/libnspr4_4.35-1.1build1_amd64.deb",
         "{install}/hermes-libs/archives/libnspr4.deb",
@@ -471,8 +539,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/n/nss/libnss3_3.98-1ubuntu0.3_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/n/nss/libnss3_3.98-1ubuntu0.3_amd64.deb",
         "{install}/hermes-libs/archives/libnss3.deb",
         "SHA256:e11fdf8c09a068d0f0c3fd90ed971253dfed7227cc20d3d487fd615d4771f1bb"
       ],
@@ -484,6 +554,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/p/pango1.0/libpango-1.0-0_1.52.1+ds-1build1_amd64.deb",
         "{install}/hermes-libs/archives/libpango-1.0-0.deb",
@@ -497,8 +569,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libp/libpciaccess/libpciaccess0_0.17-3ubuntu0.24.04.3_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libp/libpciaccess/libpciaccess0_0.17-3ubuntu0.24.04.3_amd64.deb",
         "{install}/hermes-libs/archives/libpciaccess0.deb",
         "SHA256:87a3b1c2a09f54d229e5e1f5424adc806e8f99bbb8aa8c8dea114b727f7a5a96"
       ],
@@ -510,6 +584,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/p/pixman/libpixman-1-0_0.42.2-1build1_amd64.deb",
         "{install}/hermes-libs/archives/libpixman-1-0.deb",
@@ -523,8 +599,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng16-16t64_1.6.43-5ubuntu0.7_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libp/libpng1.6/libpng16-16t64_1.6.43-5ubuntu0.7_amd64.deb",
         "{install}/hermes-libs/archives/libpng16-16t64.deb",
         "SHA256:863d6abb089b2820ceba98e6b18f06eaacc55f9b05827001e7b4021a9a7b246c"
       ],
@@ -536,6 +614,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/l/lm-sensors/libsensors-config_3.6.0-9build1_all.deb",
         "{install}/hermes-libs/archives/libsensors-config.deb",
@@ -549,6 +629,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/l/lm-sensors/libsensors5_3.6.0-9build1_amd64.deb",
         "{install}/hermes-libs/archives/libsensors5.deb",
@@ -562,6 +644,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libt/libthai/libthai-data_0.1.29-2build1_all.deb",
         "{install}/hermes-libs/archives/libthai-data.deb",
@@ -575,6 +659,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libt/libthai/libthai0_0.1.29-2build1_amd64.deb",
         "{install}/hermes-libs/archives/libthai0.deb",
@@ -588,8 +674,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libx/libx11/libx11-6_1.8.7-1ubuntu0.1_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libx/libx11/libx11-6_1.8.7-1ubuntu0.1_amd64.deb",
         "{install}/hermes-libs/archives/libx11-6.deb",
         "SHA256:9102f73477081a9a57994c80587ca9760341f644ed51bdfa46f2248083d418b3"
       ],
@@ -601,8 +689,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libx/libx11/libx11-data_1.8.7-1ubuntu0.1_all.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libx/libx11/libx11-data_1.8.7-1ubuntu0.1_all.deb",
         "{install}/hermes-libs/archives/libx11-data.deb",
         "SHA256:5cb70f7a8e7178e0bae4fd49eee49feaed623d2d821caf6ea5862b66f9e9630b"
       ],
@@ -614,8 +704,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libx/libx11/libx11-xcb1_1.8.7-1ubuntu0.1_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libx/libx11/libx11-xcb1_1.8.7-1ubuntu0.1_amd64.deb",
         "{install}/hermes-libs/archives/libx11-xcb1.deb",
         "SHA256:5ce7093e58aaaf753ed0904351a4e07f209e0c282ee8ef4f5f7988d0b40dccc1"
       ],
@@ -627,6 +719,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxau/libxau6_1.0.9-1build6_amd64.deb",
         "{install}/hermes-libs/archives/libxau6.deb",
@@ -640,6 +734,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-dri3-0_1.15-1ubuntu2_amd64.deb",
         "{install}/hermes-libs/archives/libxcb-dri3-0.deb",
@@ -653,6 +749,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-present0_1.15-1ubuntu2_amd64.deb",
         "{install}/hermes-libs/archives/libxcb-present0.deb",
@@ -666,6 +764,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-randr0_1.15-1ubuntu2_amd64.deb",
         "{install}/hermes-libs/archives/libxcb-randr0.deb",
@@ -679,6 +779,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-render0_1.15-1ubuntu2_amd64.deb",
         "{install}/hermes-libs/archives/libxcb-render0.deb",
@@ -692,6 +794,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-shm0_1.15-1ubuntu2_amd64.deb",
         "{install}/hermes-libs/archives/libxcb-shm0.deb",
@@ -705,6 +809,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-sync1_1.15-1ubuntu2_amd64.deb",
         "{install}/hermes-libs/archives/libxcb-sync1.deb",
@@ -718,6 +824,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-xfixes0_1.15-1ubuntu2_amd64.deb",
         "{install}/hermes-libs/archives/libxcb-xfixes0.deb",
@@ -731,6 +839,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb1_1.15-1ubuntu2_amd64.deb",
         "{install}/hermes-libs/archives/libxcb1.deb",
@@ -744,6 +854,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcomposite/libxcomposite1_0.4.5-1build3_amd64.deb",
         "{install}/hermes-libs/archives/libxcomposite1.deb",
@@ -757,6 +869,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxdamage/libxdamage1_1.1.6-1build1_amd64.deb",
         "{install}/hermes-libs/archives/libxdamage1.deb",
@@ -770,6 +884,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxdmcp/libxdmcp6_1.1.3-0ubuntu6_amd64.deb",
         "{install}/hermes-libs/archives/libxdmcp6.deb",
@@ -783,6 +899,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxext/libxext6_1.3.4-1build2_amd64.deb",
         "{install}/hermes-libs/archives/libxext6.deb",
@@ -796,6 +914,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxfixes/libxfixes3_6.0.0-2build1_amd64.deb",
         "{install}/hermes-libs/archives/libxfixes3.deb",
@@ -809,8 +929,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxi/libxi6_1.8.1-1ubuntu0.1_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libx/libxi/libxi6_1.8.1-1ubuntu0.1_amd64.deb",
         "{install}/hermes-libs/archives/libxi6.deb",
         "SHA256:6838f80980571efd51abd1a7b0f84c5d466c7a57b32bc98dd4b1801b2c358173"
       ],
@@ -822,6 +944,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxkbcommon/libxkbcommon0_1.6.0-1build1_amd64.deb",
         "{install}/hermes-libs/archives/libxkbcommon0.deb",
@@ -835,8 +959,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3.10_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3.10_amd64.deb",
         "{install}/hermes-libs/archives/libxml2.deb",
         "SHA256:c5a065f85c1e6f605741e365e40cad71c3ceb0e85e2791400bd35b8896e12ad1"
       ],
@@ -848,6 +974,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxrandr/libxrandr2_1.5.2-2build1_amd64.deb",
         "{install}/hermes-libs/archives/libxrandr2.deb",
@@ -861,8 +989,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxrender/libxrender1_0.9.10-1.1ubuntu0.1_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/libx/libxrender/libxrender1_0.9.10-1.1ubuntu0.1_amd64.deb",
         "{install}/hermes-libs/archives/libxrender1.deb",
         "SHA256:6dfbda7f30bc5c77515622aed7b24e44e38a3c6a317d981894ab1eaafe55bd39"
       ],
@@ -874,6 +1004,8 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
         "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxshmfence/libxshmfence1_1.3-1build5_amd64.deb",
         "{install}/hermes-libs/archives/libxshmfence1.deb",
@@ -887,8 +1019,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/mesa-libgallium_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/m/mesa/mesa-libgallium_25.2.8-0ubuntu0.24.04.5_amd64.deb",
         "{install}/hermes-libs/archives/mesa-libgallium.deb",
         "SHA256:36a2813f4dc26c713a716a776fab407e49e831706960b19fd7007ef907da38eb"
       ],
@@ -900,8 +1034,10 @@
       ],
       [
         "/usr/lib/apt/apt-helper",
+        "-o",
+        "Acquire::Retries=10",
         "download-file",
-        "https://archive.ubuntu.com/ubuntu/pool/main/x/xkeyboard-config/xkb-data_2.41-2ubuntu1.1_all.deb",
+        "https://snapshot.ubuntu.com/ubuntu/20261202T120000Z/pool/main/x/xkeyboard-config/xkb-data_2.41-2ubuntu1.1_all.deb",
         "{install}/hermes-libs/archives/xkb-data.deb",
         "SHA256:e99f2a0b4c56cdf35dec489e56b6a8418826cab8ce6306ec6d0bd98e2cd0014a"
       ],
@@ -938,6 +1074,29 @@
       "{install}/.venv/bin/python",
       "{here}/run.py",
       "{install}/.venv/bin/hermes-acp"
+    ],
+    "command": [
+      "{install}/.venv/bin/python",
+      "{here}/run.py",
+      "--mcp",
+      "{mcp}",
+      "{install}/.venv/bin/hermes",
+      "chat",
+      "--quiet",
+      "--oneshot",
+      "--query={prompt}"
+    ],
+    "resume": [
+      "{install}/.venv/bin/python",
+      "{here}/run.py",
+      "--mcp",
+      "{mcp}",
+      "{install}/.venv/bin/hermes",
+      "chat",
+      "--quiet",
+      "--oneshot",
+      "--continue",
+      "--query={prompt}"
     ]
   },
   "model": {
@@ -1000,17 +1159,6 @@
         "off": "  supports_vision: false"
       }
     }
-  },
-  "fidelity": {
-    "command": [
-      "{install}/.venv/bin/python",
-      "{here}/run.py",
-      "{install}/.venv/bin/hermes",
-      "chat",
-      "--quiet",
-      "--oneshot",
-      "--query={prompt}"
-    ]
   },
   "env": {
     "HERMES_DISABLE_LAZY_INSTALLS": "1",

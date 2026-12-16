@@ -10,6 +10,7 @@
           "model": "anthropic/claude-haiku-4.5",
           "provider": "custom",
           "version": "2.1.333",
+          "adapter": "0.113.0",
           "kit_version": 1,
           "backend": "container"
         },
@@ -18,6 +19,7 @@
           "model": "anthropic/claude-haiku-4.5",
           "provider": "custom",
           "version": "2.1.333",
+          "adapter": "0.113.0",
           "kit_version": 1,
           "backend": "container"
         },
@@ -26,7 +28,8 @@
           "model": "anthropic/claude-haiku-4.5",
           "provider": "custom",
           "version": "2.1.333",
-          "kit_version": 2,
+          "adapter": "0.113.0",
+          "kit_version": 1,
           "backend": "container",
           "skills": {
             "decoys": {
@@ -48,6 +51,7 @@
           "model": "anthropic/claude-haiku-4.5",
           "provider": "custom",
           "version": "2.1.333",
+          "adapter": "0.113.0",
           "kit_version": 1,
           "backend": "container"
         },
@@ -56,6 +60,7 @@
           "model": "anthropic/claude-haiku-4.5",
           "provider": "custom",
           "version": "2.1.333",
+          "adapter": "0.113.0",
           "passes": 2,
           "differs": [
             {
@@ -318,7 +323,8 @@
           "model": "anthropic/claude-haiku-4.5",
           "provider": "custom",
           "version": "2.1.333",
-          "kit_version": 3,
+          "adapter": "0.113.0",
+          "kit_version": 1,
           "backend": "container",
           "skills": {
             "drag": {
@@ -342,16 +348,112 @@
               "ok": true
             }
           }
+        },
+        "cli": {
+          "agent.task/v1": {
+            "passed": "3/3",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.333",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.workspace/v1": {
+            "passed": "2/2",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.333",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.tools/v1": {
+            "passed": "2/2",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.333",
+            "kit_version": 1,
+            "backend": "container",
+            "skills": {
+              "decoys": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "chain": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "retry": {
+                "passed": "1/1",
+                "ok": true
+              }
+            }
+          },
+          "agent.conversation/v1": {
+            "passed": "2/2",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.333",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.search/v1": {
+            "passed": "3/3",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.333",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.computer/v1": {
+            "passed": "4/4",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.333",
+            "kit_version": 1,
+            "backend": "container",
+            "skills": {
+              "drag": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "scroll": {
+                "passed": "0/1",
+                "ok": false
+              },
+              "recover": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "batch": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "late": {
+                "passed": "1/1",
+                "ok": true
+              }
+            }
+          }
+        },
+        "agent.search/v1": {
+          "passed": "3/3",
+          "model": "claude-haiku-5-5",
+          "provider": "anthropic",
+          "version": "2.1.333",
+          "adapter": "0.113.0",
+          "kit_version": 1,
+          "backend": "container"
         }
       }
     },
-    "0.113.0": {
+    "2.1.331": {
       "proven": {
         "agent.task/v1": {
           "passed": "3/3",
           "model": "claude-haiku-5-5",
           "provider": "anthropic",
-          "version": "0.113.0",
+          "version": "2.1.331",
+          "adapter": "0.113.0",
           "kit_version": 1,
           "backend": "container"
         },
@@ -359,7 +461,8 @@
           "passed": "2/2",
           "model": "claude-haiku-5-5",
           "provider": "anthropic",
-          "version": "0.113.0",
+          "version": "2.1.331",
+          "adapter": "0.113.0",
           "kit_version": 1,
           "backend": "container"
         },
@@ -367,8 +470,9 @@
           "passed": "2/2",
           "model": "claude-haiku-5-5",
           "provider": "anthropic",
-          "version": "0.113.0",
-          "kit_version": 2,
+          "version": "2.1.331",
+          "adapter": "0.113.0",
+          "kit_version": 1,
           "backend": "container",
           "skills": {
             "decoys": {
@@ -389,7 +493,8 @@
           "passed": "2/2",
           "model": "claude-haiku-5-5",
           "provider": "anthropic",
-          "version": "0.113.0",
+          "version": "2.1.331",
+          "adapter": "0.113.0",
           "kit_version": 1,
           "backend": "container"
         },
@@ -397,7 +502,8 @@
           "verdict": "differs",
           "model": "claude-haiku-5-5",
           "provider": "anthropic",
-          "version": "0.113.0",
+          "version": "2.1.331",
+          "adapter": "0.113.0",
           "passes": 2,
           "differs": [
             {
@@ -628,7 +734,8 @@
           "passed": "3/3",
           "model": "claude-haiku-5-5",
           "provider": "anthropic",
-          "version": "0.113.0",
+          "version": "2.1.331",
+          "adapter": "0.113.0",
           "kit_version": 1,
           "backend": "container"
         },
@@ -636,8 +743,9 @@
           "passed": "4/4",
           "model": "claude-haiku-5-5",
           "provider": "anthropic",
-          "version": "0.113.0",
-          "kit_version": 2,
+          "version": "2.1.331",
+          "adapter": "0.113.0",
+          "kit_version": 1,
           "backend": "container",
           "skills": {
             "drag": {
@@ -659,6 +767,92 @@
             "late": {
               "passed": "1/1",
               "ok": true
+            }
+          }
+        },
+        "cli": {
+          "agent.task/v1": {
+            "passed": "3/3",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.331",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.workspace/v1": {
+            "passed": "2/2",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.331",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.tools/v1": {
+            "passed": "2/2",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.331",
+            "kit_version": 1,
+            "backend": "container",
+            "skills": {
+              "decoys": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "chain": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "retry": {
+                "passed": "1/1",
+                "ok": true
+              }
+            }
+          },
+          "agent.conversation/v1": {
+            "passed": "2/2",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.331",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.search/v1": {
+            "passed": "3/3",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.331",
+            "kit_version": 1,
+            "backend": "container"
+          },
+          "agent.computer/v1": {
+            "passed": "4/4",
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "version": "2.1.331",
+            "kit_version": 1,
+            "backend": "container",
+            "skills": {
+              "drag": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "scroll": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "recover": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "batch": {
+                "passed": "1/1",
+                "ok": true
+              },
+              "late": {
+                "passed": "1/1",
+                "ok": true
+              }
             }
           }
         }

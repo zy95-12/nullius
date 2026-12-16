@@ -1,8 +1,8 @@
 """Fidelity: driving an agent over ACP sends the model what its own CLI sends.
 
-The agent's definition names
-its own non-interactive command (``fidelity.command``, a template carrying
-``{prompt}``); the same units - the workspace kit's - are run both ways, each
+The agent's definition names its CLI: ``start.command``, as a run through it
+starts it, else ``fidelity.command``, a template carrying ``{prompt}``; the
+same units - the workspace kit's - are run both ways, each
 unit at the same paths every time, its calls on a route of its own on a relay
 that records each request's fields (``relay.request_fields``: everything but
 the prompt, which is kept as digests). Each way runs twice, so a field that
@@ -30,7 +30,7 @@ from typing import Callable, Dict, List, Optional
 from nullius import prices as price_list
 from nullius.standard.calls import relay
 from nullius.standard.contract import definitions
-from nullius.standard.protocols import jsonl
+from nullius.standard.protocols import acp, jsonl
 from nullius.standard.requirements import install
 from nullius.standard.runner import run
 
@@ -150,19 +150,23 @@ def table(result: dict) -> str:
 def check(agent: dict, *, model: str, provider: str, jobs_root: str = "jobs", passes: int = 2, write: bool = True,
           say: Callable[[str], None] = print, env=None, unsandboxed: bool = False, options: Optional[dict] = None,
           stamp: Optional[str] = None) -> dict:
-    """Run the workspace kit's units over ACP and through ``fidelity.command``,
+    """Run the workspace kit's units over ACP and through the agent's CLI,
     ``passes`` times each (alternating), compare, and with ``write`` record the
     result in the version's ``proven.fidelity`` in ``proofs.json``. Returns the
     comparison with ``job``, the folder holding ``fidelity.json`` and each pass's records."""
-    if agent.get("_kind") != "agent" or "acp" not in (agent.get("start") or {}):
-        raise run.Refused(f"{agent.get('label')}: fidelity compares an agent driven over ACP with its own command")
-    cmd = (agent.get("fidelity") or {}).get("command")
+    st = agent.get("start") or {}
+    if agent.get("_kind") != "agent" or "acp" not in st:
+        raise run.Refused(f"{agent.get('label')}: fidelity compares an agent driven over ACP with its CLI")
+    cmd = st.get("command") or (agent.get("fidelity") or {}).get("command")
     if not cmd:
-        raise run.Refused(f"{definitions.title(agent)} names no command of its own (fidelity.command) to compare with")
+        raise run.Refused(f"{definitions.title(agent)} names no CLI (start.command, fidelity.command) to compare with")
+    if "way" in (agent.get("options") or {}):
+        options = dict(options or {}, way="acp")      # the run's own side; the CLI's is run beside it
     kit = definitions.kit(KIT_PORT)
     name = f"{stamp or time.strftime('%Y-%m-%d__%H-%M-%S')}__fidelity__{definitions.job_word(agent)}"
     r = run.Run(kit, agent, model=model, provider=provider, jobs_root=jobs_root, name=name, concurrency=1,
-                say=say, env=env if env is not None else os.environ, proving=True, unsandboxed=unsandboxed, options=options)
+                say=say, env=env if env is not None else os.environ, unsandboxed=unsandboxed, options=options)
+    cli_agent = definitions.by_way(agent, "cli") if "command" in st else dict(r.other, start={"command": cmd})
     os.makedirs(os.path.join(r.job_dir, ".work"), exist_ok=True)
     say(f"fidelity {r.job_dir}")
     try:
@@ -185,7 +189,7 @@ def check(agent: dict, *, model: str, provider: str, jobs_root: str = "jobs", pa
             routes = {}
             for i, unit in enumerate(units):
                 tag = f"{side}{n}-u{i:02d}"
-                ok = _one(r, side, unit, i, tag, cmd, os.path.join(r.job_dir, f"{side}{n}", run._slug(unit)))
+                ok = _one(r, side, unit, i, tag, cli_agent, os.path.join(r.job_dir, f"{side}{n}", run._slug(unit)))
                 routes[tag] = r.relay.calls(tag)
                 solved.setdefault(f"{side}{n}", []).append(f"{unit} {'passed' if ok else 'failed'}")
             got[side].append(routes)
@@ -201,7 +205,7 @@ def check(agent: dict, *, model: str, provider: str, jobs_root: str = "jobs", pa
     say(table(result))
     if write:
         rec = {"verdict": result["verdict"], "model": model, "provider": provider,
-               "version": result["version"], "passes": passes,
+               "version": result["version"], **definitions.through(agent), "passes": passes,
                "differs": result["differing"]}
         changed = {k: v for k, v in r.options.items() if v != ((agent.get("options") or {}).get(k) or {}).get("default")}
         if changed:
@@ -210,7 +214,7 @@ def check(agent: dict, *, model: str, provider: str, jobs_root: str = "jobs", pa
     return result
 
 
-def _one(r: "run.Run", side: str, unit: str, i: int, tag: str, cmd: List[str], keep: str) -> bool:
+def _one(r: "run.Run", side: str, unit: str, i: int, tag: str, cli_agent: dict, keep: str) -> bool:
     """One unit one way, in the unit's own fixed workspace and home - the same
     paths every pass, so a path in the context is no difference - and its
     agent folder kept under ``keep``. True when the kit scored it a pass."""
@@ -228,7 +232,7 @@ def _one(r: "run.Run", side: str, unit: str, i: int, tag: str, cmd: List[str], k
             r.relay.unit_url = r.relay.url(tag)
             answer = r.drive_agent(unit, ws, home, tag, setup, transcript, r.relay)[0]
         else:
-            answer = _cli(r, cmd, ws, home, tag, setup["prompt"], os.path.join(base, "agent"))
+            answer = _cli(r, cli_agent, ws, home, tag, setup, os.path.join(base, "agent"))
     except (run._Ended, jsonl.Failed) as e:
         r.say(f"  {tag} {unit}: {e}")
     try:
@@ -241,18 +245,17 @@ def _one(r: "run.Run", side: str, unit: str, i: int, tag: str, cmd: List[str], k
     return score.get("reward") == 1.0
 
 
-def _cli(r: "run.Run", cmd: List[str], ws: str, home: str, tag: str, prompt: str, agent_dir: str) -> str:
-    a = r.other
+def _cli(r: "run.Run", a: dict, ws: str, home: str, tag: str, setup: dict, agent_dir: str) -> str:
+    """The unit through the agent's CLI, started as a run through it starts it (``run.Run.cli_client``)."""
     env = run.agent_env(a, r.inst, home, r.relay.url(tag), r.model, r.options)
-    words = install.words(cmd, {"here": a["_here"], "install": r.inst, "prompt": prompt})
-    words[0] = shutil.which(words[0], path=env["PATH"]) or words[0]
     os.makedirs(agent_dir, exist_ok=True)
-    with open(os.path.join(agent_dir, "stdout.txt"), "w") as out, open(os.path.join(agent_dir, "agent.log"), "w") as err:
-        try:
-            p = run.run_group(words, r.turn_seconds, cwd=ws, env=env, stdout=out, stderr=err, text=True)
-        except subprocess.TimeoutExpired:
-            raise run._Ended("AgentTimeoutError", f"its command did not end in {r.turn_seconds} s")
-    if p.returncode != 0:
-        raise run._Ended("NonZeroAgentExitCodeError", f"its command: exit {p.returncode}")
-    with open(os.path.join(agent_dir, "stdout.txt")) as f:
-        return f.read().strip()
+    c = r.cli_client(a, env, ws, home, os.path.join(agent_dir, "agent.log"), r.relay)
+    try:
+        turn = c.prompt(c.new_session(ws, setup.get("mcp") or []), setup["prompt"], timeout=r.turn_seconds)
+    except acp.Timeout:
+        raise run._Ended("AgentTimeoutError", f"its command did not end in {r.turn_seconds} s")
+    except acp.AgentFailed as e:
+        raise run._Ended("NonZeroAgentExitCodeError", f"its command: {e}")
+    with open(os.path.join(agent_dir, "stdout.txt"), "w") as f:
+        f.write(turn.text)
+    return turn.text

@@ -46,7 +46,7 @@ class Adopt(unittest.TestCase):
         self.assertEqual(store.load(self.home, "uid-1", "t0")["answers"]["failure_cause"]["choice"], "agent_error")
         self.assertEqual(store.load(self.home, "uid-1", "t0", lane="llm")["answers"]["failure_cause"]["choice"], "environment_error")
         with open(os.path.join(self.home, "judgements", "uid-1", "t0.json")) as f:
-            self.assertEqual(list(json.load(f)), [Q.VERSION, store.ADOPTED])
+            self.assertEqual(list(json.load(f)), ["judgement.questions.v2", store.ADOPTED])
         self.assertEqual(open(os.path.join(self.a, "judgements", "job-x", "t0.json")).read(), before)
 
     def test_a_trial_judged_in_two_workspaces_shows_the_newer_and_keeps_the_other(self):

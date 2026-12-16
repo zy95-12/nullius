@@ -80,7 +80,7 @@ class TrialDetail(unittest.TestCase):
                          "Rank 7")                           # the head's steps of their limit and what ended the work
         self.assertIn("checks saved closed notes · cursor: not taken", said)
         self.assertRegex(html, r'<span class="ok"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span> saved')
-        self.assertRegex(html, r'<span class="bad"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></span> closed')
+        self.assertRegex(html, r'<span class="bad"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg></span> closed')
         lists = re.findall(r"<ul[^>]*>", html)
         self.assertEqual(len(lists), 2)
         for ul in lists:                                     # each flag's mark is its only one: no bullet before it

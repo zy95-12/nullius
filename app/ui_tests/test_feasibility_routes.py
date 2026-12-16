@@ -89,13 +89,16 @@ class FeasibilityPage(unittest.TestCase):
         std = SimpleNamespace(tmp=self.tmp.name)
         self.jobs += [parse.parse_job(TaskIdentity.written(std, "s-nop", [("u", 1.0)], version="1", control="nop")),
                       parse.parse_job(TaskIdentity.written(std, "s-oracle", [("u", 0.0)], version="2", control="oracle"))]
-        answer = {"answer": {"choice": "task_defect", "probabilities": {}}, "p": 1.0, "confidence": None}
+        answer = {"answer": {"choice": "task_defect", "probabilities": {"task_defect": .8, "verifier_defect": .2}}, "p": .8, "confidence": None}
         with patch.object(web.judge, "judgement_of", return_value={"answers": {"control_failure_cause": answer}}), \
                 patch.object(web.judge.store, "is_current", return_value=True), \
                 patch.object(web.judge, "_choice_row", return_value=answer):
             html = self.get("/job/s-nop/feasibility")
         rows = re.findall(r'<tr data-task="u"[^>]*>.*?</tr>', html, re.S)      # one unit, two versions: two rows
         self.assertEqual(sorted(re.findall(r'data-triage="(\w+)"', row) for row in rows), [["nop"], ["oracle"]])
+        cell = re.search(r'<span class="small" data-triage="nop" data-cause="task_defect" title="([^"]*)">(.*?)</span></span>', html, re.S)
+        self.assertEqual(cell.group(1), "nop: Task defect 80%: Task defect 80% · Verifier defect 20%")     # the cause by name, the key kept in data-cause
+        self.assertEqual(text_of(cell.group(2)), "nop Task defect 80%")
 
     def test_a_control_job_reads_the_same_report_and_a_stranger_has_no_controls(self):
         html = self.get("/job/tb-x4-nop/feasibility")

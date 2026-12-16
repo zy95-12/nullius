@@ -141,7 +141,7 @@ class Client:
     def leaderboard(self, workspace: Optional[str] = None, *, suite: Optional[str] = None, rows=None, every_task: bool = False, hide_axes=(),
                     hide_versions=(), hide_runs=(), unchecked_labels: Optional[str] = None, never_run: Optional[str] = None) -> dict:
         """The workspace's Leaderboard: each row over its labelled tasks, by axis. ``suite``: ``KEY@VERSION``, the board of
-        one suite, over its tasks alone. ``rows``: the keys of the rows
+        one suite, over its tasks alone; by default the suite the runs ran last, ``none`` the whole board. ``rows``: the keys of the rows
         compared on shared tasks, every row by default, none when empty; ``every_task``: the view asked, never ranked; the rest
         leaves an axis, a ``benchmark@version`` or a run out; ``never_run`` ``show`` lists agents with no run too. ``steps``
         and ``calls`` stay uncounted."""

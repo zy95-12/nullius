@@ -78,7 +78,7 @@ class OriginTags(PageCase):
         self.assertIn('href="/benchmarks?q=1" aria-label="Cards" title="Cards" aria-current="false"', html)   # the default has no view
         self.assertNotIn("data-cards", html); self.assertNotIn('class="bench-card"', html)
         heads = re.findall(r'<th data-col="(\w+)"', html)
-        self.assertEqual(heads[:3], ["title", "category", "origin"])
+        self.assertEqual(heads[:4], ["title", "evaluates", "category", "origin"])
         self.assertNotIn("icon", heads)                                                     # the mark is in the name cell
         row = re.search(r'<tr data-search="[^"]*"[^>]*data-f-origin="official&#10;"[^>]*>(?:(?!</tr>).)*href="/benchmarks/swe-bench-verified".*?</tr>', html, re.S).group(0)
         self.assertIn('data-f-runs="standard&#10;harbor&#10;"', row)
@@ -123,6 +123,13 @@ class BenchmarksList(PageCase):
             self.assertNotIn("26–165", page)
             for n in (53, 86, 26):
                 self.assertIn(f"Tasks {n}", page)
+
+    def test_group_headings_do_not_skip_a_level(self):
+        for html in (self.html, self.get("/benchmarks?view=table")):
+            heads = re.findall(r'<h([1-3])(?: aria-level="(\d)")?', re.sub(r'(?s)<dialog.*?</dialog>', '', html))
+            levels = [int(lv or tag) for tag, lv in heads]
+            self.assertEqual(levels[0], 1)
+            self.assertTrue(all(b - a <= 1 for a, b in zip(levels, levels[1:])), levels)
 
     def test_every_listed_benchmark_is_a_card_opening_its_page(self):
         cat = catalog.load()
@@ -216,16 +223,20 @@ class BenchmarkPage(PageCase):
         self.get("/benchmarks/osworld1?v=nope", status=404)
         self.assertNotIn("data-version", self.get("/benchmarks/gsm8k"))                       # one version: nothing to swap
 
-    def test_a_proof_short_of_the_full_mark_has_no_green_tick_and_says_its_bound(self):
+    def test_a_control_counts_the_units_that_behaved_and_the_rest_as_issues(self):
         # Open Telco's oracle must score at least 93%: 3GPP TSG's scorer cannot read RAN_AH1, so its rows stop short
         html = self.page_html("open-telco")
         row = lambda label: re.search(r'<th scope="row">%s<.*?</tr>' % re.escape(label), html, re.S).group(0)
-        self.assertIn('<span class="std-proof std-proof-part" title="93.55%, at least 93% needed">', row("3GPP TSG · Full"))
-        self.assertIn('<svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> 1871/2000</span>', row("3GPP TSG · Full"))
-        self.assertIn('<span class="std-proof std-proof-part" title="94%, at least 93% needed">', row("3GPP TSG · Lite"))
+        self.assertIn('<span class="std-proof std-proof-ok" title="1871/2000 · 93.55%, at least 93% needed">'
+                      '<svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> 1871 passed</span>', row("3GPP TSG · Full"))
+        self.assertIn('<span class="std-proof std-proof-no" title="129 scored unexpectedly">'                # which of the two causes
+                      '<svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg> 129 issues</span>', row("3GPP TSG · Full"))
+        self.assertIn('<use href="#i-check"/></svg> 0.9355 ≥ 0.93</span>', row("3GPP TSG · Full"))   # the bound holds over all of them
+        self.assertIn('<use href="#i-x-circle"/></svg> 6 issues</span>', row("3GPP TSG · Lite"))
         self.assertIn("the reference answers: must score at least 93% - made by Nullius", row("3GPP TSG · Lite"))
-        self.assertIn('<span class="std-proof std-proof-ok" title="✓ 1000/1000"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> 1000/1000</span>', row("TeleQnA · Lite"))      # every unit: green
-        self.assertNotIn("std-proof-part", row("TeleQnA · Lite"))
+        self.assertIn('<use href="#i-check"/></svg> 1000 passed</span>', row("TeleQnA · Lite"))      # every unit behaved
+        self.assertNotIn("std-proof-no", row("TeleQnA · Lite"))
+        self.assertNotIn("≥", row("TeleQnA · Lite"))                                                 # so its bound needs no chip
         self.assertIn("no answer at all: must score nothing", row("TeleQnA · Lite"))
 
     def test_the_lists_cut_from_one_wait_under_it_and_open_where_they_carry_more(self):
@@ -249,6 +260,61 @@ class BenchmarkPage(PageCase):
         self.assertIn("<details open>", osw)
         self.assertIn('class="std-proof std-proof-no"', osw)
         self.assertNotIn("std-proofcuts", self.page_html("simpleqa"))                      # no cuts: the table as it was
+
+    def test_a_list_never_run_shows_the_counts_of_the_cuts_that_were_with_each_named(self):
+        # OSWorld1: All tasks never ran the nop; 360 of its tasks passed it on one cut, 5 had issues on another
+        html = self.page_html("osworld1")
+        row = lambda label: re.search(r'<th scope="row">%s<.*?</tr>' % re.escape(label), html, re.S).group(0)
+        self.assertIn('<span class="std-proof std-proof-ok" title="on Without Google Drive, a list cut from this one">'
+                      '<svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> 360 passed on Without Google Drive</span>',
+                      row("All tasks"))
+        self.assertIn('title="on Small, a list cut from this one: 5 ended before a score">'
+                      '<svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg> 5 issues on Small</span>', row("All tasks"))
+        self.assertIn('<b>stable</b><span class="std-proof std-proof-ok"', row("All tasks"))   # its own checks stand
+        self.assertIn('<use href="#i-check"/></svg> 34 passed</span>', row("Small"))           # the cut counts its own
+        self.assertIn('<use href="#i-x-circle"/></svg> 5 issues</span>', row("Small"))
+        # the counts never stand in for the verdict: Small holds the nop's bound and is still not proven
+        self.assertIn('title="not proven: 5 unit(s) ended in an error before the score">'
+                      '<svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg> not proven</span>', row("Small"))
+        self.assertIn('<use href="#i-check"/></svg> 360 passed</span>', row("Without Google Drive"))
+        # a list that ran its own takes nothing from a cut: GAIA's All levels counts its own units
+        gaia = re.search(r'<th scope="row">Validation · All levels<.*?</tr>', self.page_html("gaia"), re.S).group(0)
+        self.assertIn("165 passed</span>", gaia)
+        self.assertNotIn("passed on", gaia)
+
+    def test_old_graded_nop_records_show_the_bound_without_inventing_pass_counts(self):
+        for key, label, value, bound in (("clawmark", "No accounts", "0.0557", "0.1"),
+                                          ("osworld2", "All tasks", "0.0021", "0.01")):
+            with self.subTest(benchmark=key):
+                row = re.search(r'<th scope="row">%s<.*?</tr>' % re.escape(label), self.page_html(key), re.S).group(0)
+                self.assertIn(f'{value} ≤ {bound}</span>', row)
+                self.assertNotIn(' passed</span>', row)
+
+    def test_private_failed_proofs_keep_errors_visible_with_or_without_numeric_counts(self):
+        from nullius.standard.pages import recipe
+        original = recipe._bench_page
+        rec = {"passed": "0/2", "units": 2, "value": 0.0, "expect": {"at_most": 0.0}, "problems": []}
+
+        def private(b):
+            return original(dict(b, proven={"test_small": {"failed": {"nop": rec}}}) if b["key"] == "osworld1" else b)
+
+        with patch.object(recipe, "_bench_page", side_effect=private):
+            for counted in (False, True):
+                with self.subTest(counted=counted):
+                    if counted:
+                        rec["counts"] = {"zero": 1, "full": 0, "errored": 1, "unscored": 0}
+                    html = self.page_html("osworld1")
+                    small = re.search(r'<th scope="row">Small<.*?</tr>', html, re.S).group(0)
+                    parent = re.search(r'<th scope="row">All tasks<.*?</tr>', html, re.S).group(0)
+                    self.assertIn('not proven</span>', small)
+                    self.assertNotIn('2 passed</span>', small)
+                    if counted:
+                        self.assertIn('1 passed</span>', small)
+                        self.assertIn('1 issue</span>', small)
+                        self.assertIn('1 issue on Small</span>', parent)
+                    else:
+                        self.assertNotIn(' passed</span>', small)
+                        self.assertIn('check failed on Small</span>', parent)
 
     def test_a_benchmark_on_both_runners_opens_the_builder(self):
         self.assertEqual(self.route_case("swe-bench-verified"), "multi-route")

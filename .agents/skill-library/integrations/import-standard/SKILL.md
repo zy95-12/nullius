@@ -319,8 +319,9 @@ prints the writable folder under the active user catalogue. Work there, then:
   whose core floats (a caret range) gets the core pinned in `install` too.
 - `options` for what a run may set (default: the vendor's own, its source
   said in `summary`), filled as `{opt_<name>}`; an agent with a CLI of its
-  own gets `fidelity.command`, then `cli fidelity KEY --model <cheap model>
-  --unsandboxed` (`docs/standard.md`, "Options", "Fidelity").
+  own gets it as `start.command` beside `start.acp` (else `fidelity.command`),
+  then `cli fidelity KEY --model <cheap model> --unsandboxed`
+  (`docs/standard.md`, "Options", "Fidelity").
 
 **Module** (the `import-module` skill has the full procedure).
 `cli new module KEY`, then wrap the real component in `capability.py`, calls
@@ -334,7 +335,7 @@ output to stderr: stdout carries the JSON lines.
 ## 4. Prove
 
 1. `cli check` - no problems.
-2. A benchmark: `cli run KEY <a proven agent or Module> --model <cheap model> --limit 2 [--unsandboxed]`
+2. A benchmark: `cli run KEY <an agent or Module that fits> --model <cheap model> --limit 2 [--unsandboxed]`
    (2 units, 3 at most: a trial shows the pipe works, it does not measure);
    each of its setups, `cli run KEY original --model <a paper's model> --limit 2`
    (and `model`); then `cli prove KEY` (its controls, units, no leak).
@@ -385,7 +386,7 @@ if the instructions you were given already say yes.
 <kind> <key>: <fits | does not fit yet>   route: <one line>
 destination: <personal catalogue folder | bundled contribution folder>
 needs: <ports>      fits: <agents or Modules `cli fit` offers>        (a benchmark)
-offers: <ports>     proven: <port passed n/n, ...>                      (an agent or a Module)
+offers: <ports>     kits: <port passed n/n | failed n/n, ...>           (an agent or a Module)
 trial: <job name>  <n> units  <result>  <tokens, cost>
 proven on: <host requirement: machine, value by value - works | fails (whose)>   (a value needing a machine's setup)
 ours: <file: what it does, why the upstream could not do it>, ...   (every piece of our own code)
@@ -430,7 +431,9 @@ constraints, in two lists: `upstream_limitations` (**Upstream limitations**:
 what the benchmark as published gets wrong or leaves out, a fix for its
 maintainers) and `limitations` (**Nullius limitations**: where running it here
 differs, or what Nullius does not offer or should fix). Never describe an
-upstream rule as a Nullius defect. Show one **Original** procedure. Do not invent paper models. Declare `reference_agent` on
+upstream rule as a Nullius defect. Declare `setups.original.answerer`: `model` for direct Q&A, `agent` for an agent loop,
+`pipeline` for other published processing. The builder names that default **Model only**,
+the benchmark agent, or **Benchmark pipeline** on **Setup**. Do not invent paper models. Declare `reference_agent` on
 `setups.original` when upstream runs a named agent. An
 upstream that ships several agent scripts brings them as its own agents:
 `agents.json` beside `standard.json`, each entry an agent with `start.driver`

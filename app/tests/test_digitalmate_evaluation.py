@@ -7,7 +7,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from nullius.standard import cli
 from nullius.standard.contract import definitions
 
 
@@ -16,6 +18,13 @@ VERSION = "main-evaluation-v1"
 
 
 class EvaluationTest(unittest.TestCase):
+    def test_existing_gaia_launcher_option_still_reaches_the_standard_run(self):
+        with patch.object(cli, "cmd_run", return_value=0) as launch, patch.object(cli, "_exit_on_term"):
+            result = cli.main(["run", "gaia", "digitalmate@" + VERSION, "--from-run", "--regression",
+                               "--backend", "container", "--provider", "custom", "--model", "fixture"])
+        self.assertEqual(result, 0)
+        self.assertEqual(launch.call_args.args[0].other, "digitalmate@" + VERSION)
+
     def test_job_pin_is_isolated_and_carries_no_other_versions_proofs(self):
         spec = importlib.util.spec_from_file_location("prepare_dm", ENTRY / "evaluation_prepare.py")
         prepare = importlib.util.module_from_spec(spec)
@@ -26,6 +35,8 @@ class EvaluationTest(unittest.TestCase):
             agent = definitions.get("agent", "digitalmate@" + VERSION, str(root))
             self.assertEqual(agent["upstream"]["tested"], "a" * 40)
             self.assertEqual(agent["proven"], {})
+            self.assertIn("agent.tools/v1", definitions.offers_of(agent))
+            self.assertNotIn("agent.computer/v1", definitions.offers_of(agent))
             self.assertTrue((Path(agent["_here"]) / "evaluation_agent.py").is_file())
             with self.assertRaises(FileExistsError):
                 prepare.pin(root, "b" * 40)

@@ -14,7 +14,7 @@ For an installed user's catalogue addition, follow its import skill's
 definition checks and inspect the affected pages. No repository tests, generated docs or sprite edits are required.
 
 The full sweep visits every benchmark in both builder runners, their steps and
-settings tabs, light and dark, the standard runner's Agent step at phone width,
+settings tabs, light and dark, the standard runner's Setup step at phone width,
 and the Benchmarks, Agents and Modules pages.
 
 ## GitHub Actions

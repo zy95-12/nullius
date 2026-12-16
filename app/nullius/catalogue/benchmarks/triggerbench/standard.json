@@ -225,6 +225,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "pipeline",
       "summary": "One of TriggerBench's own methods (the Agent option) answers each item as its run script runs it: the full-context harness, or the RAG, Letta-Sim, A-MEM or Mem0 baseline, temperature 0.6.\n\nIts own pm_judge.py scores the reply with its gpt-4o judge.",
       "models": [
         "gpt-4.1",

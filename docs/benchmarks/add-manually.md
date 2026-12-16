@@ -22,6 +22,7 @@ A standard benchmark from a scaffold, its driver calling the upstream's own code
     | `datasets[].units` | How many units |
     | `datasets[].subset_of` | Optional: the id of the list this one is cut from, holding all its units |
     | `needs` | The ports really needed |
+    | `setups.original.answerer` | What its own procedure runs: [model, agent or pipeline](../standard.md#setups-as-published-your-model-your-agent-or-module) |
     | `score.says` | What a passing score means |
 
 3. Implement the driver's three handlers by calling the benchmark's own code:

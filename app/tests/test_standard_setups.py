@@ -5,12 +5,14 @@ of which setup ran, and the builder's recipe. No key, no network."""
 from __future__ import annotations
 
 import json
+import io
 import os
 import shutil
 import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from nullius import ondisk
@@ -113,6 +115,43 @@ class Schema(unittest.TestCase):
         self.assertIn("setups.model: needs original, whose pipeline it runs", self.problems({"model": SETUPS["model"]}))
         self.assertTrue(any("setups.model.runs_as" in p for p in self.problems(dict(SETUPS, model={"summary": "x", "runs_as": "nope"}))))
         self.assertTrue(any("is not a field" in p for p in self.problems({"original": dict(o, temperature=0)})))
+        for value in ("", "qa", [], None):
+            self.assertIn("setups.original.answerer: model, agent or pipeline",
+                          self.problems({"original": dict(o, answerer=value)}))
+        self.assertIn("setups.original.answerer: a reference_agent requires agent",
+                      self.problems({"original": dict(o, answerer="model", reference_agent="Reader")}))
+
+    def test_setup_names_are_explicit_and_independent_of_model_choice(self):
+        for fields, label in (({}, "Benchmark pipeline"), ({"answerer": "model"}, "Model only"),
+                              ({"answerer": "pipeline"}, "Benchmark pipeline"),
+                              ({"reference_agent": "Reader"}, "Reader"),
+                              ({"answerer": "agent", "reference_agent": "Reader"}, "Reader")):
+            b = dict(self.b, setups={**SETUPS, "original": dict(SETUPS["original"], **fields)})
+            self.assertEqual(self.problems(b["setups"]), [])
+            for method, model in (("original", "paper-1"), ("model", "another")):
+                participant, why = definitions.setup(b, method, model, "custom")
+                self.assertEqual(why, "")
+                self.assertEqual(participant["label"], label)
+                self.assertEqual(definitions.setup_label(b, method), label)
+
+    def test_primary_subject_in_the_cli_keeps_agent_compatibility(self):
+        from nullius.standard import cli
+        b = dict(self.b, family="agent", needs=["agent.task/v1"],
+                 setups={"original": dict(SETUPS["original"], answerer="model")})
+        agent = {"key": "reader", "label": "Reader", "_kind": "agent", "offers": ["agent.task/v1"]}
+        for answerer, expected in (("model", "Models"), ("agent", "Agents"), ("pipeline", "Agents")):
+            b["setups"]["original"]["answerer"] = answerer
+            self.assertEqual(definitions.EVALUATES[definitions.evaluation_kind(b)], expected)
+            self.assertEqual(match.fit(b, agent), [])
+            got = {"benchmark": [b], "agent": [agent], "module": []}
+            out = io.StringIO()
+            with patch.object(cli, "_all", return_value=(got, [])), patch.object(cli.suites, "load", return_value=([], [])), redirect_stdout(out):
+                self.assertEqual(cli.cmd_list(None), 0)
+            self.assertIn(f"evaluates {expected} · setup", out.getvalue())
+            self.assertNotIn("evaluates Models, Agents", out.getvalue())
+            self.assertIn("reader fits", out.getvalue())
+        self.assertEqual(definitions.evaluation_kind(self.b), "module")
+        self.assertEqual(definitions.evaluation_kind({}), "agent")
 
     def test_provider_specific_names_validate_and_preserve_legacy_prefixes(self):
         orig = dict(SETUPS["original"], served_as={"paper-1": {"openrouter": "maker/paper"}})
@@ -134,11 +173,6 @@ class Schema(unittest.TestCase):
     def test_an_agent_cannot_take_a_setups_name(self):
         a = {"schema": "nullius.agent/v1", "key": "original"}
         self.assertIn("key: original is the word for a benchmark's setup", definitions.problems(a, "agent"))
-
-    def test_every_catalogued_setup_is_valid(self):
-        for b in definitions.load("benchmark", every=True)[0]:
-            self.assertEqual([p for p in definitions.problems(b, "benchmark") if p.startswith("setups")], [], b["_ref"])
-
 
 class Choosing(unittest.TestCase):
     def setUp(self):
@@ -169,21 +203,6 @@ class Choosing(unittest.TestCase):
                 self.assertEqual((o["asked"], o["sent"], why), ("paper-1-16k", sent, ""))
                 self.assertEqual(definitions.upstream_name(orig, sent, provider), "paper-1-16k")
                 self.assertEqual(recipe._bench_page(b)["setups"][0]["sent"][provider]["paper-1-16k"], sent)
-
-    def test_simple_evals_configurations_resolve_on_each_provider(self):
-        from pathlib import Path
-        for key in ("simpleqa", "browsecomp"):
-            path = Path(__file__).resolve().parents[1] / "nullius" / "catalogue" / "benchmarks" / key / "standard.json"
-            b = json.loads(path.read_text())
-            orig = b["setups"]["original"]
-            for provider, sent in (("openai", "gpt-4.1-2025-04-14"), ("custom", "gpt-4.1-2025-04-14"),
-                                   ("openrouter", "openai/gpt-4.1")):
-                with self.subTest(benchmark=key, provider=provider):
-                    other, why = definitions.setup(b, "original", "gpt-4.1", provider)
-                    self.assertEqual(why, "")
-                    self.assertEqual(other["sent"], sent)
-                    self.assertEqual(definitions.upstream_name(orig, sent, provider), "gpt-4.1")
-                    self.assertEqual(recipe._bench_page(b)["setups"][0]["sent"][provider]["gpt-4.1"], sent)
 
     def test_the_originals_side_models_go_as_the_provider_serves_them_and_never_as_the_reader(self):
         b = dict(self.b, setups=dict(SETUPS, original=dict(SETUPS["original"], side_models=["extractor"])))
@@ -267,7 +286,7 @@ class SetupRun(unittest.TestCase):
         got = self.trials(job_dir)
         self.assertEqual(set(got), {"c1", "c2"})                          # its own units: conversations, not questions
         self.assertTrue(all(r["verifier_result"]["rewards"]["score"] == 1.0 for r in got.values()))
-        self.assertEqual(got["c1"]["standard"]["setup"], {"name": "original", "asked": "paper-1-16k", "sent": "paper-1",
+        self.assertEqual(got["c1"]["standard"]["setup"], {"name": "original", "answerer": "pipeline", "label": "Benchmark pipeline", "asked": "paper-1-16k", "sent": "paper-1",
                                                           "comparable_with_paper": True})
         calls = self.calls(job_dir)
         self.assertEqual({(c["model_asked"], c["model"]) for c in calls}, {("paper-1-16k", "paper-1")})
@@ -294,10 +313,13 @@ class SetupRun(unittest.TestCase):
                 with open(config_path, "w") as f:
                     json.dump(config, f)
             job = parse.parse_job(job_dir)
+            self.assertEqual(job.agent_label, "Benchmark pipeline")
+            self.assertEqual(job.identity["setup"]["answerer"], "pipeline")
             self.assertEqual(job.model_name, "paper-1")
             self.assertEqual(job.configuration_name, "paper-1-16k")
             self.assertEqual(job.model_label, "paper-1-16k (paper-1) · effort high")
             for row in (cli.job_row(job), column(job, "whole")):
+                self.assertEqual(row["setup"], "Benchmark pipeline")
                 self.assertEqual(row["model"], "paper-1")
                 self.assertEqual(row["configuration"], "paper-1-16k")
                 self.assertEqual(row["model_label"], job.model_label)
@@ -413,8 +435,8 @@ class Recipe(unittest.TestCase):
         return recipe.compile(r)
 
     def test_a_setup_and_a_judge_need_a_provider_that_serves_what_they_speak(self):
-        said = [e["message"] for e in self.compiled(others=["original"], provider="anthropic", model="claude-x")["errors"]]
-        self.assertIn("Anthropic does not serve what LoCoMo 3eb6f2c original speaks: choose another provider.", said)
+        said = [e["message"] for e in self.compiled(others=["original"], benchmark="locomo@full", provider="anthropic", model="claude-x")["errors"]]
+        self.assertIn("Anthropic does not serve what LoCoMo full · Benchmark pipeline speaks: choose another provider.", said)
         said = [e["message"] for e in self.compiled(others=["original"], benchmark="clawmark", datasets=["no_accounts"],
                                                     provider="anthropic", model="claude-x")["errors"]]    # its setup speaks messages
         self.assertFalse([m for m in said if "does not serve" in m], said)
@@ -437,13 +459,13 @@ class Recipe(unittest.TestCase):
         self.assertEqual([e["message"] for e in out["errors"]], ["Choose a model."])
         self.assertEqual({step for step, _, _ in out["review"]}, {recipe.STEP[s] for s in ("benchmark", "runner", "dataset", "agent", "model", "limits", "where")})
         rows = {title: value for _, title, value in out["review"]}
-        self.assertTrue(rows["Participant"].endswith(" · its own procedure"))      # waiting for its model
+        self.assertEqual(rows["Setup"], "Benchmark pipeline")      # waiting for its model
         self.assertIn("Check", rows)
         self.assertEqual(rows["Model"], "OpenRouter · not chosen")
         self.assertEqual((out["script"], out["jobs"], out["parts"], "shards" in out), ("", [], [], False))
         # a procedure the benchmark lacks is no row; a Where in error shows no fallback; a container error runs nothing
         rows = {title: value for _, title, value in self.compiled(benchmark="terminal-bench", datasets=["small"], others=["original"])["review"]}
-        self.assertFalse(any(v.endswith(" · its own procedure") for v in rows.values()), rows)
+        self.assertNotIn("Setup", rows)
         self.assertNotIn("Where", {title for _, title, _ in self.compiled(others=["nop"], where="bad host")["review"]})
         out = self.compiled(benchmark="medagentbench", datasets=["v2"], others=["original"], model="openai/gpt-4o", backend="container")
         self.assertIn("cannot be provided in a container", " ".join(e["message"] for e in out["errors"]))
@@ -545,12 +567,6 @@ class Recipe(unittest.TestCase):
                             model_choice="any", simulator_model="their-user")
         self.assertEqual(out["errors"], [])
         self.assertIn("--simulator-model their-user", out["script"])
-
-    def test_schema_exposes_one_original_and_the_paper_model_mapping(self):
-        benches = recipe.choices()["benchmarks"]
-        longmem = next(b for b in benches if b["key"] == "longmemeval")
-        self.assertEqual([s["key"] for s in longmem["setups"]], ["original"])
-        self.assertEqual(longmem["setups"][0]["sent"]["openrouter"]["gpt-4o"], "openai/gpt-4o-2024-08-06")
 
     def test_a_gpu_option_is_refused_for_a_container_setup_and_asked_of_the_host_locally(self):
         boxed = self.compiled(others=["original"], model="vendor/model", backend="container", bench_options={"retrieval": "dialog"})

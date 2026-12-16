@@ -4,9 +4,6 @@
   "key": "terminus-2",
   "versions": {
     "0.24.0": {
-      "offers": [
-        "agent.workspace/v1"
-      ],
       "proven": {
         "agent.workspace/v1": {
           "passed": "2/2",

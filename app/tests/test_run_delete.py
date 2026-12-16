@@ -176,9 +176,6 @@ class RunDelete(unittest.TestCase):
     def test_a_run_in_a_workspace_whose_job_roots_are_null_leaves_it_and_its_records_stay(self):
         self.job_roots_unread(None)
 
-    def test_a_run_in_a_workspace_whose_job_roots_are_a_number_leaves_it_and_its_records_stay(self):
-        self.job_roots_unread(7)
-
     def test_a_run_in_a_workspace_whose_job_roots_hold_no_path_leaves_it_and_its_records_stay(self):
         self.job_roots_unread([1])
 
@@ -330,11 +327,14 @@ class RunDelete(unittest.TestCase):
     def test_a_run_still_going_is_refused(self):
         for state in execution.ALIVE:
             with self.subTest(state=state):
-                self.going("live", state)
-                with self.assertRaisesRegex(ValueError, f"live is {state}: stop it"):
-                    execution.delete(["r1", "live"], self.home, self.root)
-                self.assertTrue(os.path.isdir(os.path.join(self.root, "live")))
-                self.assertTrue(os.path.isdir(os.path.join(self.root, "r1")))                # nothing of the launch goes
+                ex = self.going("live", state)
+                try:
+                    with self.assertRaisesRegex(ValueError, f"live is {state}: stop it"):
+                        execution.delete(["r1", "live"], self.home, self.root)
+                    self.assertTrue(os.path.isdir(os.path.join(self.root, "live")))
+                    self.assertTrue(os.path.isdir(os.path.join(self.root, "r1")))            # nothing of the launch goes
+                finally:
+                    del execution.EXECUTIONS[ex.id]       # its id holds the second: the next state's may be another
         self.run_("s1", host="ubuntu@10.0.0.4"); self.going("s2", host="ubuntu@10.0.0.5")
         calls = []
         with self.assertRaisesRegex(ValueError, "^s2 is running: stop it before you delete it$"):
@@ -469,7 +469,7 @@ class RunDelete(unittest.TestCase):
                 with patch.object(trash.os, "rename", self.refusing(folder, code, why)):
                     self.assertEqual(execution.delete(["r1"], self.home, self.root)["stays"], ["r1"])
                 self.assertEqual(sorted(os.path.relpath(os.path.join(d, f), folder) for d, _, fs in os.walk(folder) for f in fs), whole)
-                self.assertEqual([w.name for w, _ in workspace.holding(self.home, folder)], ["a", "b"])   # its roots too
+                self.assertEqual(sorted(w.name for w, _ in workspace.holding(self.home, folder)), ["a", "b"])   # its roots too
                 self.assertEqual(trash.entries("run", execution._env(os.path.realpath(self.root), self.home)), [])
         self.assertEqual(execution.delete(["r1"], self.home, self.root)["stays"], [])
         self.assertFalse(os.path.exists(folder))

@@ -1,7 +1,7 @@
-// First steps. On a first open the page asks whether to be guided; yes runs a short tour that moves
-// from page to page, then opens the checklist docked on the right. A section or a sub-task opens the page
-// that does it and points at the thing to do there. What is done comes from /onboarding (facts this
-// machine can check) and from the pages this browser has been on.
+// First steps. On a first open the page asks whether to be guided; yes runs a short tour of the rail's groups
+// and of where a model key goes, then opens the checklist docked on the right. A section or a sub-task opens
+// the page that does it and points at the thing to do there. What is done comes from /onboarding (facts this
+// machine can check) and from the pages this browser has been on; an optional sub-task counts for nothing.
 (() => {
   const me = document.currentScript, STATE_URL = me.dataset.state, TOUR = JSON.parse(me.dataset.tour || '[]');
   const KEY = 'nullius-onboarding';
@@ -20,11 +20,11 @@
   const railItem = document.getElementById('onb-open'), rail = document.getElementById('onb-rail'), restore = document.getElementById('onb-restore');
   let panel = null;
   function renderPanel() {
-    const all = sections.flatMap(s => s.subs), n = all.filter(isDone).length;
+    const all = sections.flatMap(required), n = all.filter(isDone).length;
     if (restore) restore.hidden = !S.dismissed;
     const said = document.getElementById('onb-state');
     if (said) said.textContent = S.dismissed ? 'Removed from the rail.' : !S.asked ? 'Not started yet.' : S.open ? 'Open on the right.' : 'In the rail.';
-    if (rail) rail.hidden = S.dismissed;
+    if (rail) rail.hidden = S.dismissed || !S.asked;
     if (S.dismissed) { S.open = false; unpoint(); }
     if (railItem) {
       railItem.querySelector('.onb-count').textContent = sections.length ? `${n}/${all.length}` : '';
@@ -36,11 +36,11 @@
     const cur = current();
     panel.innerHTML = `<header><h2>First steps</h2><button class="onb-hide" type="button" data-onb="hide">Hide</button></header>
       <div class="onb-prog"><span class="onb-bar"><i style="width:${all.length ? 100 * n / all.length : 0}%"></i></span>${n}/${all.length}</div>
-      ${cur || !sections.length ? '' : '<div class="onb-done">All done: Nullius is set up and you have read and compared runs.</div>'}
+      ${cur || !sections.length ? '' : '<div class="onb-done">All done: you have read and compared runs.</div>'}
       ${sections.map((s, i) => {
-        const subs = s.subs, done = sectionDone(s), next = subs.find(x => !isDone(x)), open = s === cur || location.pathname === new URL(s.url, location).pathname;
+        const subs = s.subs, done = sectionDone(s), next = required(s).find(x => !isDone(x)) || subs.find(x => !isDone(x)), open = s === cur || location.pathname === new URL(s.url, location).pathname;
         return `<div class="onb-cat${done ? ' done' : ''}${s === cur ? ' now' : ''}">
-          <button type="button" data-onb-cat="${s.id}"><span class="onb-ring">${done ? '<svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>' : i + 1}</span><span><span class="onb-name">${esc(s.name)}</span><span class="onb-where">${esc(s.where)} <svg class="ic" aria-hidden="true"><use href="#i-chevron-right"/></svg></span></span><span class="onb-cnt">${subs.filter(isDone).length}/${subs.length}</span></button>
+          <button type="button" data-onb-cat="${s.id}"><span class="onb-ring">${done ? '<svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>' : i + 1}</span><span><span class="onb-name">${esc(s.name)}</span><span class="onb-where">${esc(s.where)} <svg class="ic" aria-hidden="true"><use href="#i-chevron-right"/></svg></span></span><span class="onb-cnt">${required(s).filter(isDone).length}/${required(s).length}</span></button>
           ${open ? `<ul class="onb-subs">${subs.map(x => `<li class="${isDone(x) ? 'done' : ''}${x === next ? ' next' : ''}"><button type="button" data-onb-sub="${s.id}:${x.id}"><span class="onb-tick" aria-hidden="true">${isDone(x) ? '<svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>' : ''}</span><span>${esc(x.text)}${x.optional ? ' <span class="onb-opt">optional</span>' : ''}</span></button></li>`).join('')}</ul>` : ''}
         </div>`;
       }).join('')}
@@ -63,7 +63,11 @@
   function point(sub, navigate = true) {
     unpoint();
     if (!sub) return;
-    for (const [sel, text] of sub.target) {
+    // Settings opens as a dialog over this page, at the section the sub-task names
+    if (window.nulliusOpenSettings?.(sub.url, document.activeElement)) return;
+    // a sub-task whose page opens with arguments (the free check's builder) is pointed at on that address alone
+    const there = new URL(sub.url, location), away = sub.exact && there.pathname + there.search !== location.pathname + location.search;
+    if (!away) for (const [sel, text] of sub.target) {
       const el = [...document.querySelectorAll(sel)].find(e => e.getClientRects().length);
       if (!el) continue;
       // where the panel covers the page, it steps aside for what it points at
@@ -74,7 +78,7 @@
       write(sessionStorage, 'onb-point', null);
       return;
     }
-    if (navigate && new URL(sub.url, location).pathname !== location.pathname) { write(sessionStorage, 'onb-point', sub.id); location.href = sub.url; }
+    if (navigate && (away || there.pathname !== location.pathname)) { write(sessionStorage, 'onb-point', sub.id); location.href = sub.url; }
   }
   addEventListener('resize', place);
   const firstToDo = s => required(s).find(x => !isDone(x)) || s.subs.find(x => !isDone(x)) || s.subs[0];
@@ -91,10 +95,9 @@
     const d = document.createElement('dialog');
     d.className = 'onb-dialog';
     d.setAttribute('aria-labelledby', 'onb-w-h');
-    d.innerHTML = `<div class="onb-mark" aria-hidden="true"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-empty"/></svg></div>
+    d.innerHTML = `<span class="brand-mark onb-mark" aria-hidden="true"></span>
       <h2 id="onb-w-h">Welcome to Nullius. Want a guided start?</h2>
-      <p>A one-minute look at the main pages, then a checklist that takes you to a first result:</p>
-      <ul><li>Set up a key and where runs happen</li><li>A free check run: oracle and nop call no model</li><li>Read the result, then compare an agent's run</li></ul>
+      <p>A quick tour of the app, then a short checklist.</p>
       <div class="onb-actions"><button class="btn ghost" type="button" data-a="no">No, I'll explore</button><button class="btn" type="button" data-a="yes">Yes, guide me</button></div>`;
     const back = document.activeElement;
     document.body.append(d);
@@ -102,26 +105,46 @@
     d.querySelector('[data-a=yes]').focus();
     d.addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a) d.close(a); });
     d.addEventListener('keydown', e => { if (e.key === 'Tab') wrap(d, e); });
-    // Escape leaves returnValue empty: the same answer as No
+    // Escape leaves returnValue empty: the same answer as No. The checklist opens where the tour ends.
     d.addEventListener('close', () => {
       const yes = d.returnValue === 'yes';
-      S.asked = true; S.open = yes; save(); d.remove(); back?.focus();
+      S.asked = true; S.open = false; save(); d.remove(); back?.focus();
       if (yes) startTour(); else renderPanel();
     });
   }
 
-  // ---- the tour: one stop per page, the page opened by the tour itself
-  function startTour() { write(sessionStorage, 'onb-tour', 0); stop(0); }
+  // ---- the tour: one stop per rail group, then where a key goes, each page opened by the tour itself. At its end the
+  // checklist points only on this page: opening another for it would count as the person's visit.
+  const wait = {};
+  // A builder step the tour opens is saved in the builder's draft: past the steps, the builder goes back to the one it was on.
+  function stepBack() {
+    const was = read(sessionStorage, 'onb-step', null);
+    write(sessionStorage, 'onb-step', null);
+    if (was != null) document.querySelector(`.nb-step[data-step="${was}"]`)?.click();
+  }
+  function startTour() { for (const k in wait) delete wait[k]; write(sessionStorage, 'onb-tour', 0); stop(0); }
   function stop(i) {
     const s = TOUR[i];
     document.querySelectorAll('.onb-spot, .onb-pop').forEach(e => e.remove());
-    if (!s) { write(sessionStorage, 'onb-tour', null); S.open = true; save(); renderPanel(); const c = current(); if (c) point(firstToDo(c)); return; }
+    if (!s?.open) stepBack();
+    if (!s) { write(sessionStorage, 'onb-tour', null); S.open = true; save(); renderPanel(); const c = current(); if (c) point(firstToDo(c), false); return; }
     write(sessionStorage, 'onb-tour', i);
     if (s.url && new URL(s.url, location).pathname !== location.pathname) { location.href = s.url; return; }
     if (s.sel === '#onb-panel') { S.open = true; save(); renderPanel(); }
     let el = document.querySelector(s.sel);
+    // what the page's script draws (the builder's steps) may not be there yet: a moment's wait, then the page stands in
+    if (!el && (wait[i] = (wait[i] || 0) + 1) <= 10) return setTimeout(() => stop(i), 150);
+    // a builder step is shown open: its own choices are what the stop is about
+    if (s.open && el && el.getAttribute('aria-pressed') !== 'true' && (wait['open' + i] = (wait['open' + i] || 0) + 1) <= 3) {
+      if (read(sessionStorage, 'onb-step', null) == null) write(sessionStorage, 'onb-step', document.querySelector('.nb-step[aria-pressed="true"]')?.dataset.step ?? null);
+      el.click();
+      return setTimeout(() => stop(i), 150);
+    }
+    // a narrow window keeps the rail in a drawer: a stop on one of its groups opens it, as the menu button does
+    const side = el?.closest('#side'), menu = document.getElementById('rail-open');
+    if (side && menu?.getClientRects().length && !side.classList.contains('drawer-open')) { menu.click(); return setTimeout(() => stop(i), 200); }
     el?.scrollIntoView({block: 'nearest'});   // a rail taller than the window scrolls to its link
-    // the page stands in for a link with no box or a box off the window, as in the drawer a narrow window keeps closed;
+    // the page stands in for a link with no box or a box off the window;
     // where the panel covers the page, it steps aside until its own stop
     const b = el?.getBoundingClientRect();
     if (!b || b.right <= 0 || b.left >= innerWidth || b.bottom <= 0 || b.top >= innerHeight) {
@@ -140,7 +163,12 @@
     document.body.append(spot, pop);
     const pw = pop.offsetWidth, ph = pop.offsetHeight;
     let left = s.sel === '#onb-panel' ? r.left - pw - 16 : r.right + 16, top = Math.max(16, Math.min(r.top, innerHeight - ph - 16));
-    if (left + pw > innerWidth - 16 || left < 16) { left = Math.max(16, Math.min(r.left, innerWidth - pw - 16)); top = Math.max(16, Math.min(r.bottom + 16, innerHeight - ph - 16)); }
+    // no room beside it, as on a phone: below it, else above it, else at the foot of the window
+    if (left + pw > innerWidth - 16 || left < 16) {
+      const below = r.bottom + 16, above = r.top - ph - 16;
+      left = Math.max(16, Math.min(r.left, innerWidth - pw - 16));
+      top = below + ph <= innerHeight - 16 ? below : above >= 16 ? above : Math.max(16, innerHeight - ph - 16);
+    }
     pop.style.left = left + 'px'; pop.style.top = top + 'px';
     pop.querySelector('[data-t=next]').focus();
     pop.addEventListener('click', e => {
@@ -170,7 +198,7 @@
   // skips the tour. What the page opened since (a dialog, a menu) keeps its keys.
   document.addEventListener('keydown', e => {
     const pop = document.querySelector('.onb-pop');
-    if (!pop || e.defaultPrevented || !(pop.contains(e.target) || e.target === document.body)) return;
+    if (!pop || !(pop.contains(e.target) || (e.target === document.body && !e.defaultPrevented))) return;
     if (e.key === 'Tab') wrap(pop, e);
     else if (e.key === 'Escape') { e.preventDefault(); stop(TOUR.length); }
   });

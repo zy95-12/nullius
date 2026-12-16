@@ -20,7 +20,7 @@ window.NulliusCompare = {
     if (r.check) line.appendChild(span('chip-control', 'check'));
     if (r.shards > 1) line.appendChild(span('run-shards', `${r.shards} shards`));
     node.textContent = '';
-    [line, span('run-date', r.date), span('run-where', r.where)].forEach(s => node.appendChild(s));
+    [line, span('run-date', r.date ? nulliusWhen(r.date) : '–'), span('run-where', r.where)].forEach(s => node.appendChild(s));
     node.setAttribute('title', r.id);
   },
 
@@ -43,7 +43,7 @@ window.NulliusCompare = {
       li.setAttribute('id', `${n}-${i}`);
       li.setAttribute('class', 'run-entry');
       li.dataset.value = r.value;
-      li.dataset.search = [r.agent, r.model, r.where, r.date, r.id, r.check ? 'check' : '', r.shards > 1 ? `${r.shards} shards` : ''].join(' ');
+      li.dataset.search = [r.agent, r.model, r.where, nulliusWhen(r.date), r.id, r.check ? 'check' : '', r.shards > 1 ? `${r.shards} shards` : ''].join(' ');
 
       this.entry(li, r);
       list.appendChild(li);

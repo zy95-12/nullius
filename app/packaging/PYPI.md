@@ -48,7 +48,7 @@ Update to the latest version with:
 uv tool upgrade nullius-eval
 ```
 
-To select a specific version, use `uv tool install nullius-eval==0.3.0`.
+To select a specific version, use `uv tool install nullius-eval==0.4.0`.
 Add `--force` when replacing an existing installation. Explicit version pins
 are retained by `uv tool upgrade`; use `uv tool install --force nullius-eval`
 to return to the latest version without a pin.

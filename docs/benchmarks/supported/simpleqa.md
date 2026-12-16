@@ -12,7 +12,7 @@ Short fact-seeking questions, each with a single answer, collected to be hard fo
 <tr><th>Runs on</th><td>Nullius, Harbor</td></tr>
 <tr><th>Tasks</th><td>4326</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2411.04368">Measuring short-form factuality in large language models</a>, arXiv · 2024</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>task/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>task/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -32,7 +32,7 @@ Short fact-seeking questions, each with a single answer, collected to be hard fo
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `simpleqa` | Original · No agent · Like the paper or Any of your choice | `asked_as` |
+| `simpleqa` | Model only · Like the paper or Any of your choice | `asked_as` |
 
 ## Options
 

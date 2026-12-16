@@ -38,11 +38,15 @@
 </head>
 <body{% if embedded %} class="settings-embedded"{% endif %}>
 <script src="{{ url_for('static', filename='notifications.js') }}"></script>
+<script src="{{ url_for('static', filename='when.js') }}"></script>
 <a class="skip-link" href="#main-content">Skip to content</a>
 {% include "_icon_refs.html" %}
 
 <div class="shell">
   {% set ep = request.endpoint or '' %}
+  {# A section's pages: its rail item is current on each of them. #}
+  {% set runs_eps = ('index', 'job', 'trial', 'trial_attempts', 'artifact_page', 'feasibility_page', 'reconcile_page') %}
+  {% set bench_eps = ('benchmarks_page', 'benchmark_page', 'benchmark_tasks', 'benchmark_new', 'benchmark_edit', 'suite_page') %}
   {# The rail: brand, the open workspace as a switcher, the pages in groups,
      and the controls at the foot. Collapses to icons (Ctrl/⌘ B); every item
      keeps its name as a tooltip, so nothing is lost, only width. #}
@@ -99,29 +103,28 @@
     <nav class="nav" id="side-nav" aria-label="Pages">
       {# First steps: shown by onboarding.js once the first-open question is answered; opens the checklist #}
       <div class="onb-rail" id="onb-rail" hidden>
-        <button class="nav-item" id="onb-open" type="button" data-label="First steps" aria-controls="onb-panel" aria-expanded="false"><svg class="ic"><use href="#i-check"/></svg><span class="lbl">First steps</span><span class="onb-count"></span></button>
+        <button class="nav-item" id="onb-open" type="button" data-label="First steps" aria-controls="onb-panel" aria-expanded="false"><svg class="ic"><use href="#i-signpost"/></svg><span class="lbl">First steps</span><span class="onb-count"></span></button>
         <button class="onb-x" type="button" data-onb="dismiss" aria-label="Remove First steps"><svg class="ic"><use href="#i-x"/></svg></button>
       </div>
-      <div class="nav-group">
+      <div class="nav-group" id="nav-analyse">
         <div class="nav-label">Analyse</div>
-        <a class="nav-item {{ 'on' if ep in ('index', 'job', 'trial') }}" href="{{ url_for('index') }}" data-label="Runs" aria-label="Runs"><svg class="ic"><use href="#i-runs"/></svg><span class="lbl">Runs</span></a>
+        <a class="nav-item {{ 'on' if ep in runs_eps }}" href="{{ url_for('index') }}" data-label="Runs" aria-label="Runs"><svg class="ic"><use href="#i-runs"/></svg><span class="lbl">Runs</span></a>
         <a class="nav-item {{ 'on' if ep in ('compare', 'compare_task') }}" href="{{ url_for('compare') }}" data-label="Compare" aria-label="Compare"><svg class="ic"><use href="#i-compare"/></svg><span class="lbl">Compare</span></a>
         <a class="nav-item {{ 'on' if ep == 'leaderboard' }}" href="{{ url_for('leaderboard') }}" data-label="Leaderboard" aria-label="Leaderboard"><svg class="ic"><use href="#i-leaderboard"/></svg><span class="lbl">Leaderboard</span></a>
       </div>
-      <div class="nav-group">
+      <div class="nav-group" id="nav-run">
         <div class="nav-label">Run</div>
         <a class="nav-item {{ 'on' if ep.startswith('new_run') }}" href="{{ url_for('new_run') }}" data-label="Run builder" aria-label="Run builder"><svg class="ic"><use href="#i-newrun"/></svg><span class="lbl">Run builder</span></a>
       </div>
-      <div class="nav-group">
+      <div class="nav-group" id="nav-catalogue">
         <div class="nav-label">Catalogue</div>
         {# The benchmarks as leaves, alphabetical, each opening its own page. #}
-        {% set tree_open = ep in ('benchmarks_page', 'benchmark_page') %}
-        <div class="nav-tree{{ '' if tree_open else ' folded' }}" data-tree="nav-bench">
+        <div class="nav-tree folded" data-tree="nav-bench">
           <div class="nav-row">
-            <a class="nav-item {{ 'on' if ep in ('benchmarks_page', 'benchmark_page') }}" href="{{ url_for('benchmarks_page') }}" data-label="Benchmarks" aria-label="Benchmarks"><svg class="ic"><use href="#i-bench"/></svg><span class="lbl">Benchmarks</span></a>
-            <button class="tree-caret" type="button" aria-expanded="{{ 'true' if tree_open else 'false' }}" aria-label="{{ 'Fold' if tree_open else 'Unfold' }} the benchmark list"><svg class="ic"><use href="#i-chev"/></svg></button>
+            <a class="nav-item {{ 'on' if ep in bench_eps }}" id="nav-benchmarks" href="{{ url_for('benchmarks_page') }}" data-label="Benchmarks" aria-label="Benchmarks"><svg class="ic"><use href="#i-bench"/></svg><span class="lbl">Benchmarks</span></a>
+            <button class="tree-caret" type="button" aria-expanded="false" aria-label="Unfold the benchmark list"><svg class="ic"><use href="#i-chev"/></svg></button>
           </div>
-          <div class="tree-kids"{% if not tree_open %} hidden{% endif %}>
+          <div class="tree-kids" hidden>
             {% for b in (nav_catalog.listed_benchmarks if nav_catalog else []) %}
             <a class="tree-item leaf st-{{ b.origin }}{{ ' on' if ep == 'benchmark_page' and request.view_args.get('key') == b.key }}" href="{{ url_for('benchmark_page', key=b.key) }}">
               <svg class="agent-logo nav-agent-logo" aria-hidden="true"><use href="{{ url_for('static', filename='catalogue/marks.svg') }}#bm-{{ b.key }}"/></svg><span class="lbl">{{ b.title }}</span>
@@ -130,13 +133,12 @@
           </div>
         </div>
         {% for kind, label, list_ep, entry_ep, icon in [('agent', 'Agents', 'agents_page', 'agent_page', 'agent'), ('module', 'Modules', 'features_page', 'feature_page', 'module')] %}
-        {% set tree_open = ep in (list_ep, entry_ep) %}
-        <div class="nav-tree{{ '' if tree_open else ' folded' }}" data-tree="nav-{{ kind }}">
+        <div class="nav-tree folded" data-tree="nav-{{ kind }}">
           <div class="nav-row">
-            <a class="nav-item {{ 'on' if ep in (list_ep, entry_ep) }}" href="{{ url_for(list_ep) }}" data-label="{{ label }}" aria-label="{{ label }}"><svg class="ic"><use href="#i-{{ icon }}"/></svg><span class="lbl">{{ label }}</span></a>
-            <button class="tree-caret" type="button" aria-expanded="{{ 'true' if tree_open else 'false' }}" aria-label="{{ 'Fold' if tree_open else 'Unfold' }} the {{ label|lower if kind == 'agent' else label }} list"><svg class="ic"><use href="#i-chev"/></svg></button>
+            <a class="nav-item {{ 'on' if ep in (list_ep, entry_ep) }}" id="nav-{{ kind }}s" href="{{ url_for(list_ep) }}" data-label="{{ label }}" aria-label="{{ label }}"><svg class="ic"><use href="#i-{{ icon }}"/></svg><span class="lbl">{{ label }}</span></a>
+            <button class="tree-caret" type="button" aria-expanded="false" aria-label="Unfold the {{ label|lower if kind == 'agent' else label }} list"><svg class="ic"><use href="#i-chev"/></svg></button>
           </div>
-          <div class="tree-kids"{% if not tree_open %} hidden{% endif %}>
+          <div class="tree-kids" hidden>
             {% for item in nav_definitions[kind] %}
             <a class="tree-item leaf{{ ' on' if ep == entry_ep and request.view_args.get('key') == item.key }}" href="{{ url_for(entry_ep, key=item.key) }}">
               {% if (kind == 'agent' and agent_marks.get(item.key)) or (kind == 'module' and module_mark_url(item.key)) %}{{ agent_mark(kind, item.key, item.label, 'agent-logo nav-agent-logo') }}{% else %}<span class="leaf-dot"></span>{% endif %}<span class="lbl">{{ item.label }}</span>
@@ -145,23 +147,22 @@
           </div>
         </div>
         {% endfor %}
-        {% set tree_open = ep in ('kits_page', 'kit_page') %}
-        <div class="nav-tree{{ '' if tree_open else ' folded' }}" data-tree="nav-kits">
+        <div class="nav-tree folded" data-tree="nav-kits">
           <div class="nav-row">
-            <a class="nav-item {{ 'on' if ep in ('kits_page', 'kit_page') }}" href="{{ url_for('kits_page') }}" data-label="Kits" aria-label="Kits"><svg class="ic"><use href="#i-kit"/></svg><span class="lbl">Kits</span></a>
-            <button class="tree-caret" type="button" aria-expanded="{{ 'true' if tree_open else 'false' }}" aria-label="{{ 'Fold' if tree_open else 'Unfold' }} the kits list"><svg class="ic"><use href="#i-chev"/></svg></button>
+            <a class="nav-item {{ 'on' if ep in ('kits_page', 'kit_page') }}" id="nav-kits" href="{{ url_for('kits_page') }}" data-label="Kits" aria-label="Kits"><svg class="ic"><use href="#i-kit"/></svg><span class="lbl">Kits</span></a>
+            <button class="tree-caret" type="button" aria-expanded="false" aria-label="Unfold the kits list"><svg class="ic"><use href="#i-chev"/></svg></button>
           </div>
-          <div class="tree-kids"{% if not tree_open %} hidden{% endif %}>
+          <div class="tree-kids" hidden>
             {% for item in nav_kits %}<a class="tree-item leaf{{ ' on' if ep == 'kit_page' and request.view_args.get('key') == item.key }}" href="{{ url_for('kit_page', key=item.key) }}"><svg class="ic" aria-hidden="true"><use href="{{ kit_icon(item.key) }}"/></svg><span class="lbl">{{ item.label }}</span></a>{% endfor %}
           </div>
         </div>
       </div>
-      <div class="nav-group">
+      <div class="nav-group" id="nav-manage">
         <div class="nav-label">Manage</div>
         <a class="nav-item {{ 'on' if ep.startswith('workspace') }}" href="{{ url_for('workspaces_page') }}" data-label="Workspaces" aria-label="Workspaces"><svg class="ic"><use href="#i-ws"/></svg><span class="lbl">Workspaces</span></a>
         <a class="nav-item {{ 'on' if ep == 'launches_page' }}" href="{{ url_for('launches_page') }}" data-label="Launches" aria-label="Launches"><svg class="ic"><use href="#i-launches"/></svg><span class="lbl">Launches</span></a>
         <a class="nav-item {{ 'on' if ep == 'recipes_page' }}" href="{{ url_for('recipes_page') }}" data-label="Recipes" aria-label="Recipes"><svg class="ic"><use href="#i-recipe"/></svg><span class="lbl">Recipes</span></a>
-        <a class="nav-item {{ 'on' if ep.startswith('settings') }}" href="{{ url_for('settings_page') }}" data-label="Settings" aria-label="Settings"><svg class="ic"><use href="#i-gear"/></svg><span class="lbl">Settings</span></a>
+        <a class="nav-item {{ 'on' if ep.startswith('settings') }}" id="nav-settings" href="{{ url_for('settings_page') }}" data-label="Settings" aria-label="Settings"><svg class="ic"><use href="#i-gear"/></svg><span class="lbl">Settings</span></a>
       </div>
     </nav>
 
@@ -170,7 +171,7 @@
   <div class="content">
     <header class="topbar">
       <button class="icon-btn only-mobile" id="rail-open" type="button" aria-label="Open the menu" title="Menu" aria-controls="side" aria-expanded="false">
-        <svg class="ic"><use href="#i-runs"/></svg>
+        <svg class="ic"><use href="#i-sidebar-left-expand"/></svg>
       </button>
       <span class="crumb">{% block crumb %}{% endblock %}</span>
       <span class="header-spacer"></span>
@@ -236,8 +237,7 @@
       }
     });
 
-    // Active catalogue trees arrive open from the server to avoid a first-paint jump;
-    // a fold or unfold lasts until the next page.
+    // Only the caret changes expansion; navigation keeps each tree's last choice.
     document.querySelectorAll('[data-tree]').forEach(tree => {
       const caret = tree.querySelector('.tree-caret'), kids = tree.querySelector('.tree-kids');
       const label = caret.getAttribute('aria-label').replace(/^(Fold|Unfold) /, '');
@@ -248,8 +248,12 @@
         caret.setAttribute('aria-label', `${open ? 'Fold' : 'Unfold'} ${label}`);
         tree.classList.toggle('folded', !open);
       };
-      set(!!tree.querySelector('.nav-item.on, .tree-item.on'), false);
-      caret.addEventListener('click', () => set(caret.getAttribute('aria-expanded') !== 'true'));
+      set(readPreference(tree.dataset.tree) === 'open', false);
+      caret.addEventListener('click', () => {
+        const open = caret.getAttribute('aria-expanded') !== 'true';
+        set(open);
+        remember(tree.dataset.tree, open ? 'open' : 'folded');
+      });
     });
     // A leaf that points at the card on screen is the current one.
     const markLeaf = () => {
@@ -345,6 +349,13 @@
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }
     });
+    // A dialog opened from the drawer closes it; focus its opener cannot take goes back to the menu button.
+    document.addEventListener('focusin', e => {
+      const dialog = e.target.closest?.('dialog[open]');
+      if (!dialog || !side?.classList.contains('drawer-open')) return;
+      openDrawer(false, false);
+      dialog.addEventListener('close', () => setTimeout(() => { const at = document.activeElement; if (!at || at === document.body || at.closest('dialog:not([open]), [inert]')) railOpen?.focus(); }), {once: true});
+    });
 
     // One handler for every [data-copy] button: put the text on the clipboard and say so, or say
     // that it failed. The execCommand fallback covers non-secure origins, where navigator.clipboard
@@ -387,19 +398,42 @@
   })();
   </script>
   {% block scripts %}{% endblock %}
-{#- The tour's stops: each page's own address and the rail item that names it; the last is the checklist. #}
+{#- The tour's stops, in the checklist's order: each catalogue page; each step of the run builder, opened, by its place in the builder's
+    STEPS (the 4th, a reserved place, is never drawn); Analyse, where runs are read; Manage; where a model key goes, which Settings, a dialog over the page,
+    holds; the last is the checklist. #}
+{% set onb_build = url_for('new_run') %}
 {% set onb_tour = [
-  {'url': url_for('index'), 'sel': '.nav-item[href="' ~ url_for('index') ~ '"]', 'k': 'Runs', 'h': 'Every run you made or brought in',
-   'p': "Each job, its solve rate and what failed. Open one to watch its trials live, then any trial's trace."},
-  {'url': url_for('benchmarks_page'), 'sel': '.nav-item[href="' ~ url_for('benchmarks_page') ~ '"]', 'k': 'Benchmarks', 'h': 'The catalogue',
-   'p': 'What can be run, each benchmark with what runs it and how it is scored. One of your own is added here too.'},
-  {'url': url_for('new_run'), 'sel': '.nav-item[href="' ~ url_for('new_run') ~ '"]', 'k': 'Run builder', 'h': 'Build a run, step by step',
-   'p': 'Benchmark, agents, model, where it runs. Review shows the exact script, and Run starts it.'},
-  {'url': url_for('compare'), 'sel': '.nav-item[href="' ~ url_for('compare') ~ '"]', 'k': 'Compare', 'h': 'Runs side by side, on the same tasks',
-   'p': "Matched task by task, so a difference is the agent's and not a different set of tasks."},
-  {'url': url_for('settings_page'), 'sel': '.nav-item[href="' ~ url_for('settings_page') ~ '"]', 'k': 'Settings', 'h': 'Keys, hosts and judges',
-   'p': 'Model providers, the machines that run benchmarks, and the two judges. Keys stay in a file on this machine.'},
-  {'url': url_for('settings_page'), 'sel': '#onb-panel', 'k': 'First steps', 'h': 'What is left to do',
+  {'url': url_for('benchmarks_page'), 'sel': '#nav-benchmarks', 'k': 'Catalogue', 'h': 'Benchmarks',
+   'p': 'Each benchmark: its datasets, how it is scored, and what can run it. Add your own here.'},
+  {'url': url_for('agents_page'), 'sel': '#nav-agents', 'k': 'Catalogue', 'h': 'Agents',
+   'p': 'The programs that attempt the tasks, each with its versions and the benchmarks it fits.'},
+  {'url': url_for('features_page'), 'sel': '#nav-modules', 'k': 'Catalogue', 'h': 'Modules',
+   'p': 'Components a benchmark calls, such as a memory, and the benchmarks they fit.'},
+  {'url': url_for('kits_page'), 'sel': '#nav-kits', 'k': 'Catalogue', 'h': 'Kits',
+   'p': 'Tests an agent or Module passes to prove it can take part in a benchmark.'},
+  {'url': onb_build, 'sel': '.nb-step[data-step="0"]', 'open': true, 'k': 'Run builder', 'h': 'Benchmark',
+   'p': 'What to run. It sets the runner: Nullius, or Harbor.'},
+  {'url': onb_build, 'sel': '.nb-step[data-step="1"]', 'open': true, 'k': 'Run builder', 'h': 'Runner',
+   'p': 'Nullius or Harbor, when the benchmark runs on both.'},
+  {'url': onb_build, 'sel': '.nb-step[data-step="2"]', 'open': true, 'k': 'Run builder', 'h': 'Dataset',
+   'p': 'Which tasks: one or more datasets, all of each or a task set.'},
+  {'url': onb_build, 'sel': '.nb-step[data-step="4"]', 'open': true, 'k': 'Run builder', 'h': 'Setup',
+   'p': "Who runs it: the benchmark's own setup, the agents and Modules that fit, and the nop and oracle checks. Each is a run of its own."},
+  {'url': onb_build, 'sel': '.nb-step[data-step="5"]', 'open': true, 'k': 'Run builder', 'h': 'Model',
+   'p': 'The model for each role: the agent, and the user simulator and judge when the benchmark has them.'},
+  {'url': onb_build, 'sel': '.nb-step[data-step="6"]', 'open': true, 'k': 'Run builder', 'h': 'Limits',
+   'p': 'How many tasks, how many at once, attempts per task, and time and spending limits.'},
+  {'url': onb_build, 'sel': '.nb-step[data-step="7"]', 'open': true, 'k': 'Run builder', 'h': 'Where',
+   'p': 'This machine, a host from Settings, or a sandbox.'},
+  {'url': onb_build, 'sel': '.nb-step[data-step="8"]', 'open': true, 'k': 'Run builder', 'h': 'Review',
+   'p': 'Every choice, and what each machine needs. Nothing starts until you press Run here.'},
+  {'url': url_for('index'), 'sel': '#nav-analyse', 'k': 'Analyse', 'h': 'Read your results',
+   'p': 'Open a run to see each trial and its trace. Compare puts runs side by side on the same tasks. The Leaderboard ranks agents across benchmarks.'},
+  {'url': url_for('workspaces_page'), 'sel': '#nav-manage', 'k': 'Manage', 'h': 'Workspaces, launches and recipes',
+   'p': 'A workspace is a set of run folders. A launch is everything one press of Run started. A recipe is a saved setup you can run again.'},
+  {'url': url_for('workspaces_page'), 'sel': '#nav-settings', 'k': 'Settings', 'h': 'Add a model key',
+   'p': 'Agents need one; the nop and oracle checks do not. Add it under Model providers. Keys are kept in a file on this machine.'},
+  {'url': url_for('workspaces_page'), 'sel': '#onb-panel', 'k': 'First steps', 'h': 'What is left to do',
    'p': ''},
 ] %}
 {% if not embedded %}
@@ -421,6 +455,7 @@ document.querySelectorAll('.toast').forEach(t => {
 </script>
 {% endif %}
 <script src="{{ url_for('static', filename='controls.js') }}"></script>
+<script src="{{ url_for('static', filename='roving.js') }}"></script>
 {% set judgements_prompt = judgements_unmoved() %}{% if judgements_prompt or old_judgements %}<script src="{{ url_for('static', filename='judgements-move.js') }}" data-url="{{ url_for('judgements_move') }}" data-csrf="{{ csrf_token() }}"{% if judgements_prompt %} data-prompt{% endif %}></script>{% endif %}
 {% if not embedded %}
 {% include "workspaces/_create.html" %}

@@ -101,6 +101,7 @@
   },
   "setups": {
     "original": {
+      "answerer": "model",
       "summary": "The authors' AnswerPredictor (baselines/run_baseline.py) asks each question as its main() does: its prompt for the chosen method, its system message, temperature 0 and 1,000 output tokens on chat completions, five retries of a failed call. As in main(), the 70th question of the file is not asked and counts as wrong.\n\nIts own parse_sampled_answer reads the letter from the reply.\n\nIts code accepts only the model names it lists: the paper's GPT-4 and GPT-3.5-turbo-16k run under their own names, any other model under GPT-4's.",
       "models": [
         "gpt-4",

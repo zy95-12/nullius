@@ -2,22 +2,23 @@
 {% from '_page.html' import page_head %}
 {% import '_tables.html' as tables %}
 {% block title %}Leaderboard · Nullius{% endblock %}
+{% block crumb %}/ Leaderboard{% endblock %}
 {% block head %}<script src="{{ url_for('static', filename='tables.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">{# the dialog's frame #}<link rel="stylesheet" href="{{ url_for('static', filename='leaderboard/leaderboard.css') }}">{% endblock %}
-{% macro picks() %}<span class="lb-picks"><span class="lb-pick"><svg class="lb-swatch" viewBox="0 0 22 14" aria-hidden="true" data-swatch="0"></svg><select data-agent-select aria-label="Agent"></select></span><span class="muted" data-versus>vs</span><span class="lb-pick" data-versus><svg class="lb-swatch" viewBox="0 0 22 14" aria-hidden="true" data-swatch="1"></svg><select data-vs-select aria-label="Compared with"><option value="average">Average</option><option value="best">Best</option></select></span></span>{% endmacro %}
+{% macro picks() %}<span class="lb-picks"><span class="lb-pick"><svg class="lb-swatch" viewBox="0 0 22 14" aria-hidden="true" data-swatch="0"></svg><select data-agent-select aria-label="Setup"></select></span><span class="muted" data-versus>vs</span><span class="lb-pick" data-versus><svg class="lb-swatch" viewBox="0 0 22 14" aria-hidden="true" data-swatch="1"></svg><select data-vs-select aria-label="Compared with"><option value="average">Average</option><option value="best">Best</option></select></span></span>{% endmacro %}
 {#- Selection: a tab per kind, each a table whose ticked boxes count. A box's data-choose is the query argument its
     unticked boxes are sent under. #}
 {% macro box(c, item, label, name) %}{% call tables.cell(c, class='pick-col') %}<input type="checkbox" data-check data-choose="{{ name }}" value="{{ item.id }}" aria-label="{{ label }}"{{ ' checked' if not item.hidden }}>{% endcall %}{% endmacro %}
-{% macro agent_tr(i) %} data-search="{{ i.name }} {{ i.version }} {{ i.model }} {{ i.provider }}"{% endmacro %}
+{% macro agent_tr(i) %} data-search="{{ i.name }} {{ i.version }}"{% endmacro %}
 {% macro axis_tr(i) %} data-search="{{ i.id }} {{ i.family }}"{% endmacro %}
 {% macro version_tr(i) %} data-search="{{ i.name }}"{% endmacro %}
 {% macro run_tr(i) %} data-search="{{ i.agent }} {{ i.model }} {{ i.benchmark }} {{ i.dataset }} {{ i.id }}" data-f-agent="{{ i.row }}" data-f-benchmark="{{ i.version }}"{% endmacro %}
 {% macro selection() %}
 {%- set rows = {} %}{% for r in board.rows %}{% set _ = rows.update({r.key: r}) %}{% endfor %}
-{%- set agents = [] %}{% for r in board.rows if r.evaluated %}{% set _ = agents.append(dict(id=r.key, name=r.name, version=r.version_label, model=r.identity.model or '', provider=r.identity.provider or '', hidden=r.key not in board.cohort)) %}{% endfor %}
+{%- set agents = [] %}{% for r in board.rows if r.evaluated %}{% set _ = agents.append(dict(id=r.key, name=r.name, version=r.version_label, hidden=r.key not in board.cohort)) %}{% endfor %}
 {%- set axes = [] %}{% for family, title in [('capabilities', 'Capability'), ('domains', 'Domain')] %}{% for a in families[family] %}{% set _ = axes.append(dict(id=a, family=title, hidden=a in board.hidden)) %}{% endfor %}{% endfor %}
-{%- set runs = [] %}{% for r in board.runs %}{% set _ = runs.append(dict(r, agent=rows[r.row].name, model=rows[r.row].identity.model or '')) %}{% endfor %}
+{%- set runs = [] %}{% for r in board.runs %}{% set _ = runs.append(dict(r, agent=rows[r.row].name)) %}{% endfor %}
 {%- set versions = [] %}{% for v in board.versions %}{% set _ = versions.append(dict(v, runs=runs|selectattr('version', 'equalto', v.id)|list|length)) %}{% endfor %}
-{%- set tabs = [('agents', 'Agents', agents), ('versions', 'Benchmark versions', versions), ('runs', 'Runs', runs), ('axes', 'Axes', axes)]|selectattr('2')|list %}
+{%- set tabs = [('agents', 'Setups', agents), ('versions', 'Benchmark versions', versions), ('runs', 'Runs', runs), ('axes', 'Axes', axes)]|selectattr('2')|list %}
 {%- set pick = dict(key='pick', label='Every row shown', check=true) %}
 {%- if tabs %}
 <div data-selection>
@@ -25,12 +26,12 @@
 <div class="std-how-tabs" role="tablist" aria-label="Selection">{% for key, label, items in tabs %}<button type="button" role="tab" id="lb-tab-{{ key }}" aria-controls="lb-pane-{{ key }}" aria-selected="{{ 'true' if loop.first else 'false' }}"{% if not loop.first %} tabindex="-1"{% endif %}>{{ label }} <span class="muted">{{ items|rejectattr('hidden')|list|length }} of {{ items|length }}</span></button>{% endfor %}</div>
 {% for key, label, items in tabs %}<section id="lb-pane-{{ key }}" role="tabpanel" aria-labelledby="lb-tab-{{ key }}" class="std-pane"{% if not loop.first %} hidden{% endif %}>
 {%- if key == 'agents' %}
-{% call(i, c) tables.table('lb-agents', [pick, dict(key='name', label='Agent'), dict(key='version', label='Version'), dict(key='model', label='Model'), dict(key='provider', label='Provider', width='expand')], items, agent_tr, search='Search agents', sort=false, empty='No matching agents.', noun='agents') %}{% if c.check %}{{ box(c, i, i.name ~ ' ' ~ i.model, 'row') }}{% else %}{% call tables.cell(c) %}{{ i[c.key] }}{% endcall %}{% endif %}{% endcall %}
+{% call(i, c) tables.table('lb-agents', [pick, dict(key='name', label='Setup'), dict(key='version', label='Version', width='expand')], items, agent_tr, search='Search setups', sort=false, empty='No matching setups.', noun='setups') %}{% if c.check %}{{ box(c, i, i.name ~ ' ' ~ i.version, 'row') }}{% else %}{% call tables.cell(c) %}{{ i[c.key] }}{% endcall %}{% endif %}{% endcall %}
 {%- elif key == 'versions' %}
 {% call(i, c) tables.table('lb-versions', [pick, dict(key='name', label='Benchmark version', width='expand'), dict(key='runs', label='Runs', type='num')], items, version_tr, search='Search benchmark versions', sort=false, empty='No matching benchmark versions.', noun='benchmark versions') %}{% if c.check %}{{ box(c, i, i.name, 'hide_version') }}{% else %}{% call tables.cell(c) %}{{ i[c.key] }}{% endcall %}{% endif %}{% endcall %}
 {%- elif key == 'runs' %}
 {%- set filters = dict(agent=[], benchmark=[]) %}{% for r in items %}{% if (r.row, r.agent) not in filters.agent %}{% set _ = filters.agent.append((r.row, r.agent)) %}{% endif %}{% endfor %}{% for v in versions %}{% set _ = filters.benchmark.append((v.id, v.name)) %}{% endfor %}
-{% call(i, c) tables.table('lb-runs', [pick, dict(key='agent', label='Agent', filter='dropdown'), dict(key='model', label='Model'), dict(key='benchmark', label='Benchmark', filter='dropdown'), dict(key='dataset', label='Dataset'), dict(key='id', label='Run')], items, run_tr, search='Search runs', choices=filters, sort=false, empty='No matching runs.', noun='runs') %}{% if c.check %}{{ box(c, i, i.id, 'hide_run') }}{% else %}{% call tables.cell(c, class='mono' if c.key == 'id' else '') %}{{ i[c.key] }}{% endcall %}{% endif %}{% endcall %}
+{% call(i, c) tables.table('lb-runs', [pick, dict(key='agent', label='Setup', filter='dropdown'), dict(key='model', label='Model'), dict(key='benchmark', label='Benchmark', filter='dropdown'), dict(key='dataset', label='Dataset'), dict(key='id', label='Run')], items, run_tr, search='Search runs', choices=filters, sort=false, empty='No matching runs.', noun='runs') %}{% if c.check %}{{ box(c, i, i.id, 'hide_run') }}{% else %}{% call tables.cell(c, class='mono' if c.key == 'id' else '') %}{{ i[c.key] }}{% endcall %}{% endif %}{% endcall %}
 {%- else %}
 {% call(i, c) tables.table('lb-axes', [pick, dict(key='id', label='Axis'), dict(key='family', label='Family', width='expand')], items, axis_tr, search='Search axes', sort=false, empty='No matching axes.', noun='axes') %}{% if c.check %}{{ box(c, i, i.id, 'hide_axis') }}{% else %}{% call tables.cell(c) %}{{ i[c.key] }}{% endcall %}{% endif %}{% endcall %}
 {%- endif %}
@@ -49,7 +50,7 @@
   <div class="seg-toggle" aria-label="Axes"><button type="button" data-family="capabilities" aria-pressed="true">Capabilities</button><button type="button" data-family="domains" aria-pressed="false">Domains</button></div>
   <span class="small muted" id="lb-weights-on"{% if not board.weights.note %} hidden{% endif %}>{{ board.weights.note }}</span>
 </div>
-{% set cols = [dict(key='rank', label='#', type='num', fixed=true, sticky=true), dict(key='agent', label='Agent', fixed=true, sticky=true)] + ([dict(key='suite', label='Suite', type='num', fixed=true), dict(key='adjusted', label='Suite adjusted', type='num', fixed=true)] if board.suite else []) + [dict(key='overall', label='Overall', type='num', fixed=true), dict(key='mean', label='Mean score', type='num'), dict(key='pass3', label='pass^3', type='num')] %}
+{% set cols = [dict(key='rank', label='#', type='num', fixed=true, sticky=true), dict(key='agent', label='Setup', fixed=true, sticky=true)] + ([dict(key='suite', label='Suite', type='num', fixed=true), dict(key='adjusted', label='Suite adjusted', type='num', fixed=true)] if board.suite else []) + [dict(key='overall', label='Overall', type='num', fixed=true), dict(key='mean', label='Mean score', type='num'), dict(key='pass3', label='pass^3', type='num')] %}
 {% for name in board.axes %}{% set _ = cols.append(dict(key=name, label=name, type='num')) %}{% endfor %}
 {% for key, label in [('steps','Steps'),('time','Time'),('calls','Tool calls'),('cost','Cost')] %}{% set _ = cols.append(dict(key=key, label=label, type='num')) %}{% endfor %}
 {# Company and Status are filters, never columns: Columns and Sort by leave them out #}
@@ -58,29 +59,29 @@
 {% set _ = cols.append(dict(key='status', label='Status', table=false, menu=false)) %}
 {% set filters = dict(agent=[],company=[],status=[('ranked','Ranked'),('not-ranked','Not ranked')] + ([('no-run','No run')] if board.never_run == 'show' else [])) %}
 {% for r in board.rows %}{% if (r.agent,r.name) not in filters.agent %}{% set _=filters.agent.append((r.agent,r.name)) %}{% endif %}{% if r.company and (r.company,r.company) not in filters.company %}{% set _=filters.company.append((r.company,r.company)) %}{% endif %}{% endfor %}
-{{ tables.controls('leaderboard-table', cols, search='Search by agent or company', columns=true, choices=filters, sort=sortable) }}
+{{ tables.controls('leaderboard-table', cols, search='Search by setup or company', columns=true, choices=filters, sort=sortable) }}
 <div class="table-wrap"><table class="grid sortable tools lb-table" id="leaderboard-table" data-table>
 <thead><tr>{{ tables.heads(cols|rejectattr('table','sameas',false)|list) }}</tr></thead>
-<tbody>{% for r in board.rows %}
+<tbody data-roving>{% for r in board.rows %}
 <tr data-key="{{ r.key }}" data-search="{{ r.name }} {{ r.company }} {{ r.version_label }}" data-f-agent="{{ r.agent }}" data-f-company="{{ r.company }}">
 <td data-col="rank" class="sticky-col"></td>
 <td data-col="agent" class="sticky-col sticky-edge" data-sort="{{ r.name }}"><button type="button" class="lb-agent" data-select="{{ r.key }}"><span class="lb-mark">{{ agent_mark('agent',r.agent,r.name) }}</span><span class="lb-who"><b data-name>{{ r.name }}</b><small><span class="lb-company">{{ r.company }}{{ ' · ' if r.company }}</span>{{ r.version_label }}</small></span></button></td>
 {% for key in (['suite', 'adjusted'] if board.suite else []) + ['overall', 'mean', 'pass3'] + board.axes %}<td data-col="{{ key }}"></td>{% endfor %}
-{% for key in ['steps','time','calls','cost'] %}<td data-col="{{ key }}">–</td>{% endfor %}
+{% for key in ['steps','time','calls','cost'] %}<td data-col="{{ key }}">{{ NO_VALUE }}</td>{% endfor %}
 </tr>{% endfor %}</tbody></table></div>
-{{ tables.pager('leaderboard-table', 'No matching agents.', 'agents', sizes=(5, 10, 25, 50)) }}
+{{ tables.pager('leaderboard-table', 'No matching setups.', 'setups', sizes=(5, 10, 25, 50)) }}
 </section>
 <section id="leaderboard-efficiency" class="lb-two">
-  <div class="lb-panel"><div class="lb-head"><h2>Efficiency and cost</h2><div class="seg-toggle" id="lb-metric" aria-label="Measure"><button type="button" data-metric="time" aria-pressed="true">Time</button><button type="button" data-metric="cost" aria-pressed="false">Cost</button></div></div><div class="lb-scroll"><svg id="lb-scatter" class="lb-scatter" viewBox="0 0 640 426" role="group" aria-label="{{ 'Suite' if board.suite else 'Overall' }} against time or cost per attempt"></svg></div></div>
-  <article id="lb-card" class="lb-panel lb-card"></article>
+  <div class="lb-panel"><div class="lb-head"><h2>Efficiency and cost</h2><div class="seg-toggle" id="lb-metric" aria-label="Measure"><button type="button" data-metric="time" aria-pressed="true">Time</button><button type="button" data-metric="cost" aria-pressed="false">Cost</button></div></div><div class="lb-scroll"><svg id="lb-scatter" data-roving class="lb-scatter" viewBox="0 0 640 426" role="group" aria-label="{{ 'Suite' if board.suite else 'Overall' }} against time or cost per attempt"></svg></div></div>
+  <article id="lb-card" class="lb-panel lb-card" aria-labelledby="lb-card-name"></article><p id="lb-said" class="lb-said" role="status"></p>
 </section>
-<section id="leaderboard-strips" class="lb-panel"><div class="lb-head"><h2><span data-measure-name>Resolved</span> by domain and capability</h2>{{ picks() }}</div><div class="lb-chart-pair"><div><h3>By domain</h3><div data-chart="strips-domains"></div></div><div><h3>By capability</h3><div data-chart="strips-capabilities"></div></div></div></section>
-<section id="leaderboard-radars" class="lb-panel"><div class="lb-head"><h2><span data-measure-name>Resolved</span> profiles</h2>{{ picks() }}</div><div class="lb-chart-pair"><div><h3>By domain</h3><div data-chart="radars-domains"></div></div><div><h3>By capability</h3><div data-chart="radars-capabilities"></div></div></div></section>
+<section id="leaderboard-strips" class="lb-panel"><div class="lb-head"><h2><span data-measure-name>Resolved</span> by domain and capability</h2>{{ picks() }}</div><div class="lb-chart-pair"><div><h3>By domain</h3><div data-chart="strips-domains" data-roving></div></div><div><h3>By capability</h3><div data-chart="strips-capabilities" data-roving></div></div></div></section>
+<section id="leaderboard-radars" class="lb-panel"><div class="lb-head"><h2><span data-measure-name>Resolved</span> profiles</h2>{{ picks() }}</div><div class="lb-chart-pair"><div><h3>By domain</h3><div data-chart="radars-domains" data-roving></div></div><div><h3>By capability</h3><div data-chart="radars-capabilities" data-roving></div></div></div></section>
 <div id="lb-evidence" class="lb-evidence" role="dialog" aria-label="Score evidence" hidden></div>
 <dialog class="std-how lb-scoring" id="lb-scoring" aria-labelledby="lb-scoring-h" data-csrf="{{ csrf_token() }}">
   <div class="std-how-head"><h2 id="lb-scoring-h">Scoring</h2><button type="button" class="std-how-x" id="lb-scoring-close" aria-label="Close" data-scoring-close><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
   {% if board.suites %}<div class="lb-scoring-row"><h3>Suite</h3>
-    <select data-suite aria-label="Suite"><option value="">None</option>{% for s in board.suites %}<option value="{{ s.id }}"{{ ' selected' if s.id == board.suite }}>{{ s.name }}</option>{% endfor %}</select></div>{% endif %}
+    <select data-suite aria-label="Suite"><option value="none"{{ ' selected' if not board.suite }}>None</option>{% for s in board.suites %}<option value="{{ s.id }}"{{ ' selected' if s.id == board.suite }}>{{ s.name }}</option>{% endfor %}</select></div>{% endif %}
   <div class="lb-scoring-row"><h3>Tasks</h3>
     <div class="seg-toggle" aria-label="Tasks">{% for value, text in [('shared', 'Shared'), ('every', 'Every task')] %}<button type="button" data-set="tasks" value="{{ value }}" aria-pressed="{{ 'true' if board.tasks == value else 'false' }}">{{ text }}</button>{% endfor %}</div></div>
   <div class="lb-scoring-row"><h3>Agents never run</h3>

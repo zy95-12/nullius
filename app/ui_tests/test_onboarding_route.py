@@ -1,6 +1,6 @@
 """Getting started on the pages: every page carries the guide and its tour,
-whose stops are this application's own pages, and the checklist it reads
-holds booleans and addresses, never a key."""
+whose stops are this application's own pages and things on them, and the
+checklist it reads holds booleans and addresses, never a key."""
 from __future__ import annotations
 
 import html
@@ -31,9 +31,12 @@ class Onboarding(unittest.TestCase):
                 m = re.search(r'<script src="[^"]*onboarding\.js" data-state="([^"]+)" data-tour="([^"]+)"', page)
                 self.assertTrue(m, "no guide on " + url)
                 tour = json.loads(html.unescape(m.group(2)))
-                self.assertEqual(tour[-1]["sel"], "#onb-panel")
-                for stop in tour:
-                    self.assertEqual(self.get(stop["url"]).status_code, 200, stop["url"])
+                self.assertEqual(tour[-1]["sel"], "#onb-panel")                          # drawn by the script
+                for stop in tour[:-1]:
+                    r = self.client.get(stop["url"]); self.addCleanup(r.close)
+                    self.assertEqual(r.status_code, 200, stop["url"])                     # never a redirect: the tour would open it again
+                    name = re.match(r"[#.]([\w-]+)", stop["sel"]).group(1)                      # an id, or a class the page's script draws in
+                    self.assertIn(name, r.get_data(as_text=True), stop["url"])                     # what it shows is there
         runs = self.get("/runs").get_data(as_text=True)
         self.assertIn('id="onb-open"', runs)                                             # the rail entry, shown once asked
         self.assertIn('data-onb="dismiss"', runs)                                        # and its ×, which removes it unfinished
@@ -50,7 +53,7 @@ class Onboarding(unittest.TestCase):
         self.assertNotIn("secret", body)
         subs = {x["id"]: x for s in r.get_json()["sections"] for x in s["subs"]}
         self.assertIs(subs["provider"]["done"], True)
-        self.assertIs(subs["judge"]["done"], True)
+        self.assertEqual(subs["check"]["url"], "/new-run?others=nop,oracle&limit=1")
         for x in subs.values():
             self.assertIn(x["done"], (True, False, None))
             self.assertEqual(self.get(x["url"]).status_code, 200, x["url"])

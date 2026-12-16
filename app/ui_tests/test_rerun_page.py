@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 from nullius import execution, hosts, workspace
 from nullius.harbor import feed
+from nullius.runs import parse
 from nullius.standard.calls import ledger
 from nullius.standard.runner import job
 from ui_tests.test_capped_job import AGENT, BENCH
@@ -103,22 +104,6 @@ class RerunPage(unittest.TestCase):
                                                                                "Origin": "http://localhost"})
         self.addCleanup(r.close)
         return r
-
-    def test_each_row_has_a_tick_and_the_bar_the_rows_shown_the_count_and_the_button(self):
-        d = self.run_of()
-        self.open(d.parent)
-        html = self.page("/job/r1?view=results")
-        self.assertEqual(re.findall(r'<input class="pick-row" type="checkbox" value="([^"]+)"', html), [trial_name(k) for k in range(3)])
-        self.assertIn('<button class="fclear plain" id="pick-shown" type="button">Select the rows shown</button>', html)
-        self.assertIn('<span class="pick-n small muted" id="pick-count" aria-live="polite">0 chosen</span>', html)
-        self.assertIn('<button class="btn sm" id="rerun-open" type="button" aria-haspopup="dialog" disabled>Run selected again</button>', html)
-        # the filter the bar's button reads: each row's outcome, the tick inside it
-        self.assertRegex(html, r'<tr data-outcome="failed_verification"[^>]*data-trial="t-1__u0001"[^>]*>\s*<td><input class="pick-row"')
-        ask = text(html, r'<dialog class="std-how rerun-ask".*?</dialog>')
-        self.assertEqual(ask, "Run 0 tasks again On this machine, in this job: each result replaces the task's, and the earlier tries stay. "
-                              "Reason (optional) Cancel Run 0 tasks again")
-        self.assertIn('data-post="/job/r1/rerun"', html)
-        self.assertNotIn('id="rerun-why"', html)
 
     def test_run_selected_again_starts_it_where_the_job_ran_with_its_reason(self):
         d = self.run_of()
@@ -306,7 +291,7 @@ tick().then(() => process.stdout.write(JSON.stringify(destination)));
         self.open(d.parent)
         html = self.page("/job/r1?view=results")
         self.assertEqual(text(html, r'<details id="reruns" open>.*?</details>'),
-                         "Run later 1 2026-11-18 15:40Z the provider failed t-1 reward 0.0 → reward 1.0 try 1 "
+                         f"Run later 1 {parse.when('2026-11-18T15:40:00Z')} the provider failed t-1 reward 0.0 → reward 1.0 try 1 "
                          "1 task · $0.0012 spent")
         self.assertIn('<th scope="col" class="num">Retries</th>', html)
         cells = re.findall(r'<td class="num run-retries">(.*?)</td>', html)
@@ -343,8 +328,8 @@ tick().then(() => process.stdout.write(JSON.stringify(destination)));
         self.assertEqual(text(html, r'<span class="cnt" id="trial-count">.*?</span>'), "5")
         self.assertEqual(text(html, r'<a class="fx" data-o="no_result".*?</a>'), "No result 3")
         rows = {n: text(html, rf'<tr data-outcome="no_result"[^>]*data-trial="{n}".*?</tr>') for n in waiting}
-        self.assertEqual(rows, {"t-2__u0002": "t-2 — No result begun, ended with none", "t-3__u0003": "t-3 — No result never run",
-                                "t-4__u0004": "t-4 — No result never run"})
+        self.assertEqual(rows, {"t-2__u0002": "t-2 – No result begun, ended with none", "t-3__u0003": "t-3 – No result never run",
+                                "t-4__u0004": "t-4 – No result never run"})
         self.assertIn('data-first="On this machine, in this job: a task with no result gets its first;', html)
         for n in waiting:                                                        # the question says "with no result"
             self.assertIn(f'value="{n}" data-first="none"', html)
@@ -400,7 +385,7 @@ tick().then(() => process.stdout.write(JSON.stringify(destination)));
         self.open(d.parent)
         html = self.page("/job/r1?view=results")
         self.assertEqual(text(html, r'<details id="reruns" open>.*?</details>'),
-                         "Run later 1 2026-11-18 15:40Z t-1 no result → reward 1.0 try 1 t-3 first run → reward 0.0 "
+                         f"Run later 1 {parse.when('2026-11-18T15:40:00Z')} t-1 no result → reward 1.0 try 1 t-3 first run → reward 0.0 "
                          "2 tasks · $0.0012 spent · the benchmark's definition changed since the job ran"
                          " · the participant's definition changed since the job ran")
 

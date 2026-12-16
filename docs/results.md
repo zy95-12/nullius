@@ -16,7 +16,7 @@ Foreign results open the same way: [Open existing results](getting-started.md#op
 | Raw solve rate | Resolved trials ÷ all trials; infrastructure failures count as misses |
 | Adjusted solve rate | Resolved trials ÷ trials excluding infrastructure failures |
 | Mean score | The average graded score, for scored benchmarks |
-| `—` | No verdict, not a zero |
+| `–` | No verdict, not a zero |
 
 !!! note "The gap between raw and adjusted is infrastructure"
     It is what rate limits and setup failures cost; it does not predict the excluded tasks.

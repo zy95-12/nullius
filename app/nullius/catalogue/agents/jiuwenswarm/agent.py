@@ -16,8 +16,10 @@ Between Nullius and the bridge, ACP is passed through line by line with three
 changes, each taken from the protocol itself:
 
 - ``session/new``'s ``mcpServers`` are written into ``config.yaml``'s
-  ``mcp.servers``: JiuwenSwarm reads MCP servers from its config, not from the
-  session (they are loaded when the session's agent is made, after this);
+  ``mcp.servers``: up to 0.2.9, JiuwenSwarm reads MCP servers from its config,
+  not from the session (they are loaded when the session's agent is made,
+  after this); 0.2.10's ACP command runs the session's servers itself, so
+  they are left to it;
 - each ``session/prompt`` carries ``workspace_dir`` = the session's ``cwd``,
   JiuwenSwarm's own field for scoping a prompt's working directory;
 - on the way back, an ``fs/read_text_file`` or ``fs/write_text_file`` request
@@ -32,7 +34,10 @@ changes, each taken from the protocol itself:
   Requests for the unit's own JiuwenSwarm home are served by this wrapper
   on both backends, so its config and todo files remain accessible.
 
-``--cli PROMPT`` runs the vendor's own CLI in place of the ACP bridge (fidelity).
+``--cli --mcp FILE [--resume] -- PROMPT`` runs the vendor's own CLI, ``jiuwenswarm
+chat``, in place of the ACP bridge: one prompt, the session's MCP servers read from
+FILE (``{"mcpServers": {name: {command, args, env}}}``) into ``config.yaml``, and
+``--resume`` the session of the run before, whose name is kept beside FILE.
 
 The resident worker uses a short, private socket path. When the bridge ends,
 the servers and worker are stopped.
@@ -60,6 +65,18 @@ def say(*a):
     print("[nullius agent.py]", *a, file=sys.stderr, flush=True)
 
 
+def last_object(text):
+    """The last line of ``text`` that is a JSON object, else {}."""
+    for line in reversed(text.splitlines()):
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(obj, dict):
+            return obj
+    return {}
+
+
 def free_ports(n):
     socks, ports = [], []
     for _ in range(n):
@@ -78,6 +95,18 @@ def listening(port):
             return True
     except OSError:
         return False
+
+
+def tee(src, configured):
+    """The servers' output, copied to stderr; ``configured`` set once the Gateway logs that it has applied its
+    optional channels. Until then it is not ready: 5 s after it listens, it imports the Feishu SDK on its event
+    loop and answers nothing (over a minute with other units on the machine; its CLI drops a connection
+    unanswered for 60 s). No value of its config avoids that import."""
+    for line in iter(src.readline, b""):
+        sys.stderr.buffer.write(line)
+        sys.stderr.buffer.flush()
+        if b"startup stage=channel_configuration_applied" in line:
+            configured.set()
 
 
 def write_env(ports):
@@ -184,12 +213,20 @@ def mcp_into_config(servers):
     say("mcp servers:", [e["name"] for e in entries])
 
 
+def native_session_mcp():
+    """Whether this install's ACP command runs the session's MCP servers itself: 0.2.10's own provider
+    (``jiuwenswarm.acp.provider``) does; the bridge before it dropped them."""
+    from importlib.metadata import entry_points
+    return any(ep.value.startswith("jiuwenswarm.acp.provider:")
+               for ep in entry_points(group="console_scripts", name="jiuwenswarm-acp"))
+
+
 class Sessions:
     """Each session's cwd, from session/new and the bridge's answer to it."""
 
     def __init__(self):
         self.pending, self.cwd, self.last, self.last_id = {}, {}, None, None
-        self.serve_fs, self.agent_in, self.lock = False, None, threading.Lock()
+        self.serve_fs, self.native_mcp, self.agent_in, self.lock = False, False, None, threading.Lock()
 
     def of(self, sid):
         return self.cwd.get(sid) or self.last
@@ -229,7 +266,7 @@ def serve_fs(msg, cwd):
 
 def to_agent(src, dst, ses):
     """Nullius's requests to the bridge: session/new's MCP servers put into
-    the config, each prompt scoped to its session's cwd."""
+    the config unless the bridge runs them, each prompt scoped to its session's cwd."""
     try:
         for line in iter(src.readline, b""):
             try:
@@ -245,7 +282,8 @@ def to_agent(src, dst, ses):
                         params.setdefault("clientCapabilities", {})["fs"] = {"readTextFile": True, "writeTextFile": True}
                         line = (json.dumps(msg) + "\n").encode()
                 elif method == "session/new":
-                    mcp_into_config(params.get("mcpServers"))
+                    if not ses.native_mcp:
+                        mcp_into_config(params.get("mcpServers"))
                     ses.pending[msg.get("id")] = ses.last = params.get("cwd")
                 elif method == "session/prompt":
                     cwd = ses.of(params.get("sessionId"))
@@ -295,26 +333,47 @@ def to_client(src, dst, ses):
         dst.flush()
 
 
+def accepting(path):
+    """Whether a Unix socket's listener is open: once closed, a connection is refused, though its file remains."""
+    with socket.socket(socket.AF_UNIX) as s:
+        try:
+            s.connect(path)
+        except OSError:
+            return False
+        return True
+
+
 def stop_worker(env):
-    """0.2.8's resident worker outlives the frontend; use its shutdown API."""
+    """The resident worker (0.2.8 on) outlives the frontend; use its shutdown API. 0.2.8's then closes its
+    listener and waits for its connections to close, but never closes the ones it is done with (0.2.9 does):
+    its socket file stays and it runs on. It is ended once its listener is closed, or after 25 s."""
     path = env["JIUWENSWARM_RUNTIME_SOCKET"]
     if not os.path.exists(path):
         return
-    code = ("import asyncio, os, sys\n"
+    code = ("import asyncio, sys\n"
             "from jiuwenswarm.server.supervisor.worker_process import request_resident_worker_shutdown\n"
-            "async def stop():\n"
-            "    await request_resident_worker_shutdown(sys.argv[1])\n"
-            "    while os.path.exists(sys.argv[1]):\n"
-            "        await asyncio.sleep(0.05)\n"
-            "asyncio.run(asyncio.wait_for(stop(), 25))\n")
+            "print(asyncio.run(request_resident_worker_shutdown(sys.argv[1])))\n")
     try:
-        subprocess.run([PY, "-c", code, path], env=env, stdin=subprocess.DEVNULL,
-                       stdout=sys.stderr, stderr=sys.stderr, timeout=30, check=True)
+        said = subprocess.run([PY, "-c", code, path], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=sys.stderr, timeout=30, check=True).stdout.split()
     except (subprocess.SubprocessError, OSError) as e:
         say("runtime worker shutdown failed:", e)
+        return
+    if not said or not said[-1].isdigit():
+        return                                          # no worker was listening
+    pid, deadline = int(said[-1]), time.time() + 25
+    while accepting(path):
+        if time.time() > deadline:
+            say(f"runtime worker {pid} still running 25 s after its shutdown")
+            break
+        time.sleep(0.2)
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
-def run(runtime_socket, cli_prompt=None):
+def run(runtime_socket, cli=None):
     os.makedirs(HOME, exist_ok=True)
     if not os.path.isfile(os.path.join(CONFIG, "config.yaml")):
         r = subprocess.run([PY, "-c", "from jiuwenswarm.common.utils import prepare_workspace\n"
@@ -326,12 +385,17 @@ def run(runtime_socket, cli_prompt=None):
         memory_off()
     reasoning_level()
     web_tools()
+    if cli is not None:
+        with open(cli["mcp"]) as f:
+            mcp_into_config([dict(s, name=n) for n, s in (json.load(f).get("mcpServers") or {}).items()])
     ports = free_ports(4)
     write_env(ports)
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1",
                JIUWENSWARM_RUNTIME_SOCKET=runtime_socket)
     server = subprocess.Popen([PY, "-m", "jiuwenswarm.app"], stdin=subprocess.DEVNULL,
-                              stdout=sys.stderr, stderr=sys.stderr, cwd=HOME, env=env)
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=HOME, env=env)
+    configured = threading.Event()
+    threading.Thread(target=tee, args=(server.stdout, configured), daemon=True).start()
     bridge = None
 
     def stop(*_):
@@ -348,7 +412,7 @@ def run(runtime_socket, cli_prompt=None):
     signal.signal(signal.SIGTERM, lambda *a: (stop(), sys.exit(143)))
     try:
         t0 = time.time()
-        while not (listening(ports[0]) and listening(ports[1])):
+        while not (listening(ports[0]) and listening(ports[1]) and configured.is_set()):
             if server.poll() is not None:
                 say("JiuwenSwarm ended before it was ready:", server.returncode)
                 return 1
@@ -357,18 +421,30 @@ def run(runtime_socket, cli_prompt=None):
                 return 1
             time.sleep(0.25)
         say(f"ready in {time.time() - t0:.1f} s: agent server :{ports[0]}, gateway :{ports[1]}")
-        if cli_prompt is not None:
+        if cli is not None:
             # The vendor CLI uses /tui; select the same agent mode as ACP.
+            named = os.path.join(os.path.dirname(cli["mcp"]), "jiuwenswarm-session")
+            if not cli["resume"]:
+                with open(named, "w") as f:
+                    f.write(f"nullius-{os.urandom(4).hex()}")
+            with open(named) as f:
+                session = f.read().strip()
+            # --json: one object whose content is chat.final's, the turn's last message, as ACP gives it;
+            # the plain output streams every message of the turn.
             bridge = subprocess.Popen([os.path.join(os.path.dirname(PY), "jiuwenswarm"),
-                                       "chat", "--mode", "agent", "--gateway-url",
+                                       "chat", "--mode", "agent", "--session", session, "--json", "--gateway-url",
                                        f"ws://127.0.0.1:{ports[1]}/tui", "--cwd", os.getcwd(),
-                                       "--", cli_prompt], stdin=subprocess.DEVNULL, env=env)
-            return bridge.wait()
+                                       "--", cli["prompt"]], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=env)
+            said = last_object(bridge.communicate()[0].decode("utf-8", "replace"))
+            if said.get("error"):
+                say("chat:", said["error"])
+            sys.stdout.write(said.get("content") or "")
+            return bridge.returncode
         bridge = subprocess.Popen([os.path.join(os.path.dirname(PY), "jiuwenswarm-acp"),
                                    "--gateway-url", f"ws://127.0.0.1:{ports[1]}/acp"],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sys.stderr, env=env, bufsize=0)
         ses = Sessions()
-        ses.agent_in = bridge.stdin
+        ses.agent_in, ses.native_mcp = bridge.stdin, native_session_mcp()
         threading.Thread(target=to_agent, args=(sys.stdin.buffer, bridge.stdin, ses), daemon=True).start()
         out = threading.Thread(target=to_client, args=(bridge.stdout, sys.stdout.buffer, ses), daemon=True)
         out.start()
@@ -380,17 +456,21 @@ def run(runtime_socket, cli_prompt=None):
         stop_worker(env)
 
 
-def main(cli_prompt=None):
+def main(cli=None):
     # A long job path exceeds the Unix socket limit. Each unit owns a short,
     # private directory, including on the local backend where /tmp is shared.
     with tempfile.TemporaryDirectory(prefix="nj-", dir="/tmp") as runtime:
-        if cli_prompt is not None:
-            return run(os.path.join(runtime, "worker.sock"), cli_prompt=cli_prompt)
-        return run(os.path.join(runtime, "worker.sock"))
+        return run(os.path.join(runtime, "worker.sock"), cli=cli)
 
 
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--cli", metavar="PROMPT", help="run the vendor CLI for fidelity")
-    sys.exit(main(parser.parse_args().cli))
+    parser.add_argument("--cli", action="store_true", help="run the vendor CLI on PROMPT, in place of ACP")
+    parser.add_argument("--mcp", metavar="FILE", help="with --cli: the session's MCP servers")
+    parser.add_argument("--resume", action="store_true", help="with --cli: the session of the run before")
+    parser.add_argument("prompt", nargs="?")
+    args = parser.parse_args()
+    if args.cli and (args.prompt is None or not args.mcp):
+        parser.error("--cli takes --mcp FILE and a PROMPT")
+    sys.exit(main({"prompt": args.prompt, "mcp": args.mcp, "resume": args.resume} if args.cli else None))

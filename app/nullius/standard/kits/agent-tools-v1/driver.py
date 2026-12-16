@@ -1,4 +1,4 @@
-"""Kit for agent.tools/v1, version 2: five checks, each a different use of the
+"""Kit for agent.tools/v1: five checks, each a different use of the
 tools of one MCP server (``mcp_kit.py``) given to the session.
 
 - ``one-tool``: the server offers a single tool without arguments;

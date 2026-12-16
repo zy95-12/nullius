@@ -4,7 +4,10 @@
   "label": "ClawMark",
   "summary": "Each task is one to five working days of an office job: files, mail, calendar, Notion and Sheets change between days, and the task's own checkers score each day.",
   "family": "agent",
-  "needs": [],
+  "needs": [
+    "agent.tools/v1",
+    "agent.conversation/v1"
+  ],
   "upstream": {
     "repository": "https://github.com/evolvent-ai/ClawMark",
     "tested": "d1b641b3171e584e69a3763c269069f32a13b574",
@@ -76,7 +79,10 @@
         "wassima==2.0.5",
         "x-wr-timezone==2.0.1"
       ]
-    }
+    },
+    "participant": true,
+    "unit_end": true,
+    "task_given": true
   },
   "datasets": [
     {
@@ -250,10 +256,14 @@
   },
   "limits": {
     "score_seconds": 14400,
-    "call_seconds": 2100
+    "call_seconds": 2100,
+    "setup_seconds": 14400,
+    "turn_seconds": 43200,
+    "turns": 5
   },
   "setups": {
     "original": {
+      "answerer": "agent",
       "summary": "ClawMark's own CLI: OpenClaw 2026.3.31 in the upstream's container, with its skills and prompts.",
       "reference_agent": "OpenClaw",
       "providers": {
@@ -322,7 +332,8 @@
       },
       "default": "docker",
       "setups": [
-        "original"
+        "original",
+        "yours"
       ],
       "needs": {
         "docker": {
@@ -349,6 +360,15 @@
       "expect": {
         "at_most": 0.1
       }
+    }
+  },
+  "mcp_servers": {
+    "sandbox": {
+      "command": [
+        "{install}/.venv/bin/python",
+        "{here}/clawmark_bridge.py"
+      ],
+      "summary": "ClawMark's own sandbox commands, in the container its orchestrator checks after each day."
     }
   }
 }

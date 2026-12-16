@@ -22,6 +22,7 @@
       "{prompt}"
     ]
   },
+  "lacks": {"cli": ["agent.task/v1", "agent.search/v1"]},
   "model": {
     "apis": [
       "chat"

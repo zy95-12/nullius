@@ -4,7 +4,7 @@
 {#- what the page is for: a set's name; on the application host, a new set cut from the dataset; else the dataset #}
 {% set heading = label if entry else 'New task set' if writable and not broken else ds.label or ds.id %}
 {% block title %}{{ heading }} · {{ title }} · Nullius{% endblock %}
-{% block crumb %}/ <a href="{{ url_for('benchmarks_page') }}">benchmarks</a> / <a href="{{ url_for('benchmark_page', key=bench.key) }}#task-sets">{{ bench.key }}</a> / {% if entry %}{{ label }}{% elif heading == 'New task set' %}new task set{% else %}{{ ds.id }}{% endif %}{% endblock %}
+{% block crumb %}/ <a href="{{ url_for('benchmarks_page') }}">Benchmarks</a> / <a href="{{ url_for('benchmark_page', key=bench.key) }}#task-sets">{{ title }}</a> / {% if entry %}{{ label }}{% elif heading == 'New task set' %}new task set{% else %}{{ ds.id }}{% endif %}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='catalogue/catalogue.css') }}">{% endblock %}
 {% block body %}
 {#- One page for a dataset's tasks: the browser keeps the ids ticked, the server gives a page of 100 at a time
@@ -53,7 +53,7 @@
     {% if parts|length > 1 %}<div><span>Datasets</span><b>{% for d, ids in parts.items() %}{{ pages[d].label if d in pages else d }} {{ ids|length }}{{ ', ' if not loop.last }}{% endfor %}</b></div>
     {% else %}<div><span>Dataset</span><b>{{ ds.label or ds.id }}</b></div>{% endif %}
     {% if made_at %}<div><span>Made at</span><b>{{ made_at }}</b></div>{% endif %}
-    <div><span>Date</span><b>{{ rev.date[:10] }}</b></div>
+    <div><span>Date</span><b>{{ rev.date|day }}</b></div>
     <div><span>In commands</span><b class="mono">{{ entry.name }}</b></div>
     {% if rev.note %}<div><span>Note</span><b class="tasks-note">{{ rev.note }}</b></div>{% endif %}
   </div>

@@ -98,7 +98,7 @@ LABELS = {
     FAILED_VERIFICATION: "Failed verification",
     PATCH_NOT_APPLIED: "Patch did not apply",
     NO_PATCH: "No patch produced",
-    AGENT_ERROR: "Agent error",
+    AGENT_ERROR: "Execution error",
     RATE_LIMITED: "Rate limited",
     API_ERROR: "API error",
     SETUP_ERROR: "Setup error",

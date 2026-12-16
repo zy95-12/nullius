@@ -45,6 +45,48 @@ class PlanValidation(unittest.TestCase):
                 self.assertEqual((list(root.iterdir()), [e for e in execution.EXECUTIONS.values() if e.root == str(root)]), ([], []))
 
 
+class RunCatalogue(unittest.TestCase):
+    """A host run's own catalogue, prepared by the shell it is sent (execution.run_catalogue_sh), run here."""
+
+    def test_run_again_takes_the_current_definitions_and_keeps_the_runs_proofs(self):
+        tmp = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, tmp)
+        snap, run = tmp / "app with space/catalogue", tmp / "run/catalogue"
+        write = lambda p, text: (p.parent.mkdir(parents=True, exist_ok=True), p.write_text(text))
+        write(snap / "benchmarks/b/standard.json", "old"); write(snap / "benchmarks/gone/standard.json", "x")
+        run.parent.mkdir()                                                            # the run's folder, made first
+        sh = lambda refresh: subprocess.run(["sh", "-c", execution.run_catalogue_sh(str(snap), str(run), refresh)],
+                                            capture_output=True, text=True, timeout=30)
+        self.assertEqual(sh(False).returncode, 0)                                     # the first start copies it
+        write(run / "benchmarks/b/proofs.json", "this run's"); write(run / "benchmarks/gone/proofs.json", "kept?")
+        shutil.rmtree(snap / "benchmarks/gone"); write(snap / "benchmarks/b/standard.json", "new")
+        write(snap / "benchmarks/b/proofs.json", "the snapshot's")
+        self.assertEqual(sh(False).returncode, 0)                                     # a restart keeps it as it is
+        self.assertEqual((run / "benchmarks/b/standard.json").read_text(), "old")
+        ran = sh(True)                                                                # Run again
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual([(run / f"benchmarks/b/{n}").read_text() for n in ("standard.json", "proofs.json")], ["new", "this run's"])
+        self.assertEqual(sorted(p.name for p in (run / "benchmarks").iterdir()), ["b"])     # no entry raised from its proofs
+        self.assertEqual(sorted(p.name for p in run.parent.iterdir()), ["catalogue"])     # nothing staged is left
+        bad_bin = tmp / "bin"; bad_bin.mkdir()
+        bad_find = bad_bin / "find"; bad_find.write_text("#!/bin/sh\nexit 1\n"); bad_find.chmod(0o755)
+        write(run / "benchmarks/b/standard.json", "before")
+        failed = subprocess.run(["sh", "-c", execution.run_catalogue_sh(str(snap), str(run), True)],
+                                capture_output=True, text=True, timeout=30,
+                                env=dict(os.environ, PATH=str(bad_bin) + os.pathsep + os.environ.get("PATH", "")))
+        self.assertNotEqual(failed.returncode, 0)                                      # a failed proof scan must not swap
+        self.assertEqual([(run / f"benchmarks/b/{n}").read_text() for n in ("standard.json", "proofs.json")], ["before", "this run's"])
+        for refresh in (False, True):                                                 # interrupted after the first rename
+            write(run / "benchmarks/b/standard.json", "before")
+            run.rename(run.with_name("catalogue.old"))
+            write(run.with_name("catalogue.part") / "benchmarks/b/standard.json", "partial")
+            ran = sh(refresh)
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            self.assertEqual((run / "benchmarks/b/proofs.json").read_text(), "this run's")
+            self.assertEqual((run / "benchmarks/b/standard.json").read_text(), "new" if refresh else "before")
+            self.assertFalse(run.with_name("catalogue.old").exists())
+        self.assertEqual(sorted(p.name for p in run.parent.iterdir()), ["catalogue"])
+
+
 class Here(Base):
     """Local runs are real: bash, setsid, the exit file, the log."""
 
@@ -161,7 +203,7 @@ class Here(Base):
         ex.log("uv: ~/.local/bin/uv")
         self.assertEqual(ex.lines[-1], "uv: ~/.local/bin/uv")
         keyed = execution.Execution(execution.Plan(name="k", script="true"), root=str(self.tmp), env={"MODEL_API_KEY": "sk-local-0123456789"})
-        self.assertEqual(keyed._key, "sk-local-0123456789")                                  # a key set is the key sent
+        self.assertEqual(keyed._key, "sk-local-0123456789")
 
     def test_a_relative_task_folder_is_the_one_the_check_found(self):
         """The check reads a relative folder from where the server runs; the
@@ -633,7 +675,7 @@ class Parts(Base):
         (job / "events.jsonl").write_text('{"event":"job.start","job":"r-nop"}\n{"event":"trial.end","trial":"t1__abc","task":"tau3-bench__tau3-airline-0","agent":"nop","outcome":"unresolved","reward":0.0,"durations":{"env_setup":7.8,"agent_run":3.3,"verify":80.5}}\n{"event":"trial.end","trial":"t2__def","task":"tau3-bench__tau3-retail-0","agent":"nop","outcome":"resolved","reward":1.0,"durations":{"agent_run":3}}\n')
         ex = self.wait(execution.Execution(execution.Plan(name="r", script="true"), root=str(self.tmp)).start())
         said = [l for l in ex.lines if "tau3-bench__" in l]
-        self.assertEqual(said, ["  ✕ r-nop · tau3-bench__tau3-airline-0 · unresolved · reward 0.0 · 1:31", "  ✓ r-nop · tau3-bench__tau3-retail-0 · resolved · reward 1.0 · 0:03"])
+        self.assertEqual(said, ["  ✕ r-nop · tau3-bench__tau3-airline-0 · unresolved · reward 0.0 · 1m 32s", "  ✓ r-nop · tau3-bench__tau3-retail-0 · resolved · reward 1.0 · 3s"])
         ex._trial_lines(); self.assertEqual(len([l for l in ex.lines if "tau3-bench__" in l]), 2)                 # said once
 
 
@@ -777,7 +819,7 @@ class KeyCutShort(LocalHost):
                         ex = self.wait(execution.Execution(plan, root=str(root), key=self.KEY, url=self.URL).start())
                     self.assertEqual(ex.state, "done", ex.lines)
                     self.assertEqual(marker.read_text().strip(), f"cursor={secret}" if runner == "harbor" else "cursor=none")
-                    self.assertNotIn(secret, "\n".join(ex.lines))                                      # redacted from the log
+                    self.assertNotIn(secret, "\n".join(ex.lines))
 
     def test_only_a_standard_run_on_boat_is_handed_the_boat_key(self):
         # the Boat key starts VMs: over stdin to the standard run that uses it, never inherited by any other
@@ -1311,9 +1353,12 @@ class StandardOnHost(HostBase):
         self.assertEqual(execution.standard_payload.build.call_args.kwargs["sets"], [("fakebench", "dev"), ("fakebench", "other")])
         # tasks of its job run again name their own units: a set deleted or renamed since never stops them
         self.polls = 0
+        first = len(self.ssh_commands())
         self.wait(ex.again({"id": "again-1", "label": "1 task again", "again": "std-shard-2of2", "trials": ["t1"],
                             "script": "echo rerun"}, env={"OPENAI_API_KEY": "sk-again-key-00003"}))
         self.assertEqual((ex.state, execution.standard_payload.build.call_args.kwargs["sets"]), ("done", []), ex.lines)
+        self.assertEqual([("proofs.json" in c) for c in self.ssh_commands() if "catalogue.part" in c],
+                         [False] * sum("catalogue.part" in c for c in self.ssh_commands()[:first]) + [True])   # again refreshes it
         self.plan.recipe = {}
         self.plan.name = "std-plain"
         self.run_it()

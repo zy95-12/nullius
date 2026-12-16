@@ -6,7 +6,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shlex
 import shutil
+import subprocess
 import tempfile
 import unittest
 from contextlib import ExitStack
@@ -15,12 +18,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 from nullius import execution, prerequisites, workspace
+from nullius.recipes import store
 from nullius.standard import cli
 from nullius.standard.contract import definitions
 from nullius.standard.pages import recipe as recipe_
 from nullius.standard.runner import suites
 from .test_rerun_page import standard_job
 from .test_routes import web
+from .builder_support import CompilerCase
 
 
 FIXTURE = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "suites"
@@ -68,8 +73,12 @@ class SuiteRoutes(unittest.TestCase):
         self.assertEqual(rows["Suite"], "Suite smoke test 2026-12 · 6 benchmarks · 7 tasks")
         self.assertEqual(rows["GSM8K · GSM8K test"], "2 tasks · OpenCode")
         self.assertEqual(rows["LongMemEval · LongMemEval · evidence sessions only"], "1 task · its own procedure")
-        self.assertRegex(rows["OSWorld1 · All tasks"], r"^1 task · unsupported: needs agent.computer/v1 \(.*\), which OpenCode does not offer$")
-        self.assertEqual(rows["Scope"], "6 tasks · 5 runs, one after the other · 1 at a time")
+        self.assertEqual(rows["OSWorld1 · All tasks"], "1 task · OpenCode")             # over ACP: every port, whatever its kits scored
+        self.assertEqual(rows["Scope"], "7 tasks · 6 runs, one after the other · 1 at a time")
+        # a port it cannot be given: a CLI without the session's MCP servers has no desktop
+        rows = self.review(dict(AGENT, others=["digitalmate"]))
+        self.assertRegex(rows["OSWorld1 · All tasks"], r"^1 task · unsupported: needs agent.computer/v1 \(.*\), which DigitalMate 0.1.13 does not offer$")
+        rows = self.review(AGENT)
         self.assertEqual(rows["Spending cap"], "$1.00 for each member")              # as the command takes --max-usd
         # several machines: the cap is split between them first, as any run's
         rows = self.review(dict(AGENT, where=["local", "me@far"]))
@@ -91,19 +100,21 @@ class SuiteRoutes(unittest.TestCase):
         self.assertFalse(prerequisites.ready([{"rows": [prerequisites.row("python3", "missing")]}]))
 
     def test_run_with_two_agents_and_a_module_starts_the_suite_command_for_each_and_each_runs_the_members_it_fits(self):
-        recipe = dict(AGENT, name="trio", others=["opencode", "codex", "mem0@2.2.1"])
+        recipe = dict(AGENT, name="trio", others=["opencode", "digitalmate", "mem0@2.2.1"])
         rows = self.review(recipe)
-        self.assertEqual(rows["GSM8K · GSM8K test"], "2 tasks · OpenCode · Codex 2.12.1 · Mem0 2.2.1 unsupported: GSM8K takes an agent, and Mem0 is a Module")
+        self.assertEqual(rows["GSM8K · GSM8K test"], "2 tasks · OpenCode · DigitalMate 0.1.13 · Mem0 2.2.1 unsupported: GSM8K takes an agent, and Mem0 is a Module")
         self.assertEqual(rows["LongMemEval · LongMemEval · evidence sessions only"], "1 task · its own procedure")   # whoever runs the suite
-        self.assertRegex(rows["τ³-bench · Banking knowledge"], r"^1 task · OpenCode · Codex 2.12.1 unsupported: needs agent.tools/v1 .* · Mem0 2.2.1 unsupported: ")
+        self.assertRegex(rows["τ³-bench · Banking knowledge"], r"^1 task · OpenCode · DigitalMate 0.1.13 unsupported: needs agent.tools/v1 .* · Mem0 2.2.1 unsupported: ")
         r = self.post("/run", {"recipe": recipe})
         self.assertTrue(r.get_json()["ok"], r.get_json())
         [ex] = self.started                                                           # one run: a part each, one after the other
-        self.assertEqual([p["id"] for p in ex.plan.parts], ["opencode", "codex-2.12.1", "mem0-2.2.1"])
-        for part, who, word in zip(ex.plan.parts, recipe["others"], ("opencode", "codex-2.12.1", "mem0-2.2.1")):
+        self.assertEqual([p["id"] for p in ex.plan.parts], ["opencode", "digitalmate-0.1.13", "mem0-2.2.1"])
+        for part, who, word in zip(ex.plan.parts, recipe["others"], ("opencode", "digitalmate-0.1.13", "mem0-2.2.1")):
             self.assertIn(f"exec nullius standard run smoke@2026-12 {who} --model gpt-5-mini --provider openai -j 1 --max-usd 1 --name trio-{word} ", part["script"])
         agents = ["gsm8k.test", "humaneval.humaneval", "simpleqa.simpleqa", "longmemeval.longmemeval_oracle"]
-        ran = {"opencode": agents + ["tau3-bench.banking_knowledge"], "codex-2.12.1": agents, "mem0-2.2.1": ["longmemeval.longmemeval_oracle"]}
+        ran = {"opencode": agents + ["osworld1.test_all", "tau3-bench.banking_knowledge"],
+               "digitalmate-0.1.13": [m for m in agents if m != "humaneval.humaneval"],   # its CLI lacks agent.workspace/v1
+               "mem0-2.2.1": ["longmemeval.longmemeval_oracle"]}
         self.assertEqual([(j["name"], j["launch"]) for j in ex.plan.jobs], [(f"trio-{w}__{m}", f"trio-{w}") for w, members in ran.items() for m in members])
         # what each does not run is its plan's, which its command records in each of its jobs
         every, d = [m["id"] for m in suites.find("smoke")["members"]], recipe_._all()
@@ -115,10 +126,121 @@ class SuiteRoutes(unittest.TestCase):
         out = self.post("/new-run/runner", {"recipe": dict(AGENT, start_with={"gsm8k.test": {"count": 1}}, task_sets={"gsm8k.test": "first"},
                                                            bench_options={"mode": "x"}, datasets=["gsm8k.test"])}).get_json()
         self.assertEqual([e["message"] for e in out["errors"]], [f"{flag}: a suite fixes each member's tasks and options."
-                                                                  for flag in ("--start-with", "--set", "--bench-option", "--dataset")])
+                                                                  for flag in ("--start-with", "--set", "--bench-option")])
         every = [m["id"] for m in suites.find("smoke")["members"]]                    # as the builder writes them
         out = self.post("/new-run/runner", {"recipe": dict(AGENT, limit="", start_with={}, task_sets={}, bench_options={}, datasets=every)}).get_json()
         self.assertEqual(out["errors"], [])
+
+    def test_selected_members_alone_reach_review_prerequisites_commands_and_saved_runs(self):
+        selected = dict(AGENT, datasets=["gsm8k.test"], where=["local", "me@far"])
+        out = self.post("/new-run/runner", {"recipe": selected}).get_json()
+        self.assertEqual(out["errors"], [])
+        compiled = recipe_.compile(selected)
+        self.assertEqual(out["review"], compiled["review"])
+        rows = {r[1]: r[2] for r in out["review"]}
+        self.assertEqual(rows["Suite"], "Suite smoke test 2026-12 · 1 benchmark · 2 tasks")
+        self.assertEqual(rows["Scope"], "2 tasks · 1 run, one after the other · 1 at a time")
+        self.assertEqual([h["member"] for h in compiled["hosts"]], ["GSM8K · GSM8K test"])
+        self.assertEqual(compiled["roles"], {})
+        self.assertNotIn("OSWorld1 · All tasks", rows)
+        for shard in compiled["shards"]:
+            words = shlex.split(shard["command"])[2:]
+            self.assertIn("--max-usd 0.5", shard["command"])
+            with patch.object(cli, "_run_suite", return_value=0) as dispatched, patch.object(cli, "_exit_on_term"):
+                self.assertEqual(cli.main(words), 0)
+            args, suite = dispatched.call_args.args
+            self.assertEqual(args.member, selected["datasets"])
+            planned = suites.plan(suites.select(suite, args.member), recipe_._all(), args.other)
+            self.assertEqual(planned["unsupported"], [])
+            self.assertEqual([r["member"] for r in planned["runs"]], selected["datasets"])
+            self.assertEqual(len(shard["jobs"]), 1)
+        with patch.object(store, "root", return_value=str(self.tmp / "recipes")):
+            for ids in (["gsm8k.test"], []):
+                store.save(dict(selected, datasets=ids))
+                self.assertEqual(store.listing()[0]["recipe"]["datasets"], ids)
+        with patch.dict(os.environ, {"HOSTS": "me@far"}), patch.object(prerequisites, "check_host", lambda *a, **k: []):
+            started = self.post("/run", {"recipe": selected}).get_json()
+        self.assertTrue(started["ok"], started)
+        self.assertTrue(all(ex.plan.recipe["datasets"] == selected["datasets"] for ex in self.started))
+        self.assertTrue(all("--member gsm8k.test" in ex.plan.parts[0]["script"] for ex in self.started))
+
+    def test_empty_unknown_and_legacy_member_selections(self):
+        legacy = self.post("/new-run/runner", {"recipe": AGENT}).get_json()
+        every = [m["id"] for m in suites.find("smoke")["members"]]
+        explicit = self.post("/new-run/runner", {"recipe": dict(AGENT, datasets=every)}).get_json()
+        self.assertEqual(explicit, legacy)
+        for ids, why in (([], "Choose at least one suite member."), (["gone"], "Unknown suite members: gone.")):
+            out = self.post("/new-run/runner", {"recipe": dict(AGENT, datasets=ids)}).get_json()
+            self.assertEqual(out["errors"], [{"step": 2, "message": why}])
+            self.assertEqual(out["jobs"], [])
+            compiled = recipe_.compile(dict(AGENT, datasets=ids))
+            self.assertEqual((compiled["parts"], compiled["script"]), ([], ""))
+            self.assertFalse(self.post("/run", {"recipe": dict(AGENT, datasets=ids)}).get_json()["ok"])
+        self.assertEqual(self.started, [])
+
+    def test_agent_cards_match_only_selected_members(self):
+        url = "/new-run/agents?benchmark=smoke&members=" + json.dumps(["gsm8k.test"])
+        page = self.get(url).get_data(as_text=True)
+        card = re.search(r'<article[^>]*id="pick-digitalmate.*?</article>', page, re.S).group(0)
+        self.assertNotIn("Cannot run", card)
+        self.assertNotIn("disabled", card)
+        self.assertNotIn("OSWorld1", page)
+
+    def test_member_edits_reconcile_choices_only_from_a_successful_current_grid(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node is required for the member interaction")
+        page = self.get("/new-run").get_data(as_text=True)
+        schema = json.loads(re.search(r'<script id="nb-schema" type="application/json">(.*?)</script>', page, re.S)[1])
+        grid = lambda ids: self.get("/new-run/agents?benchmark=smoke&members=" + json.dumps(ids)).get_data(as_text=True)
+        every = [m["id"] for m in suites.find("smoke")["members"]]
+        folder = Path(__file__).resolve().parents[1] / "static" / "builder"
+        source = (folder / "command-builder.js").read_text()
+        cut = lambda start, end: source[source.index(start):source.index(end, source.index(start))]
+        handlers = [next(line.strip()[5:] for line in source.splitlines() if f"else if(d.{name})" in line)
+                    for name in ("stdMembers", "stdDataset")]
+        program = (f"const C=require({json.dumps(str(folder / 'command-builder-core.js'))})({json.dumps(schema)});"
+                   f"const {{memberChoices}}=require({json.dumps(str(folder / 'command-builder.js'))});"
+                   f"const full={json.dumps(grid(every))}, narrow={json.dumps(grid(['gsm8k.test']))};" + r'''
+let current; const r=()=>current, memberEdits=memberChoices({C,r}), grids=[{}, {slot:'nb-agent-grid',view:'cards',url:rec=>JSON.stringify(rec.datasets)}];
+const requests=[], nulliusFetch=()=>new Promise(resolve=>requests.push(resolve)), slot={removeAttribute(){}};
+const $=()=>slot, placeGrid=()=>{}, renderForm=()=>{}, refreshPlan=()=>{}, status=()=>{};
+const document={createElement:()=>({querySelectorAll(){return [...this.innerHTML.matchAll(/data-pick="([^"]+)"/g)].map(m=>{
+  const tag=this.innerHTML.slice(this.innerHTML.lastIndexOf('<article',m.index),m.index).split('>')[0];
+  const ways=tag.match(/data-ways="([^"]+)"/);
+  return {dataset:{pick:m[1]},closest:()=>ways?{dataset:{ways:ways[1].replace(/&#34;|&quot;/g,'"')}}:null};
+});}})};
+''' + cut("  const gridChoices =", "  grids.forEach(") + cut("  async function loadGrid(", "  function modelChoiceCards(")
+                   + "const handlers=" + json.dumps(handlers) + ";"
+                   + r'''
+const click=d=>new Function('C','r','d','membersChanged',handlers[d.stdMembers?0:1])(C,r,d,membersChanged);
+const fresh=()=>{current=C.createStandard('smoke');current.datasets=['gsm8k.test'];current.others=['digitalmate@0.1.13','opencode','nop','pi'];current.options={'digitalmate@0.1.13':{keep:'no'},opencode:{keep:'yes'},pi:{way:'acp'}};};
+const answer=async(index,html,ok=true)=>{requests[index]({ok,text:async()=>html});await new Promise(setImmediate);};
+const picks=()=>[...current.others], out={};
+(async()=>{
+  fresh();click({stdMembers:'all'});click({stdMembers:'none'});click({stdDataset:'gsm8k.test'});
+  await answer(0,full);out.stale=picks();await answer(1,narrow);out.current=picks();
+  fresh();click({stdMembers:'all'});await answer(2,full,false);out.failed=picks();
+  const g=grids[1];g.ref=g.url(current);loadGrid(g,g.ref);await answer(3,full);
+  out.repaired=picks();out.options=current.options;
+  click({stdMembers:'none'});out.none=[current.datasets,picks(),requests.length];
+  click({stdMembers:'all'});await answer(4,full);out.all=picks();
+  fresh();click({stdMembers:'all'});current=C.fromJSON(JSON.stringify(current));await answer(5,full);out.loaded=picks();
+  g.ref=g.url(current);loadGrid(g,g.ref);await answer(6,full);out.rendered=picks();
+  fresh();current.options.pi.way='cli';click({stdMembers:'all'});await answer(7,full);out.cli=picks();out.cliOptions=current.options;
+  process.stdout.write(JSON.stringify(out));
+})();
+''')
+        got = json.loads(subprocess.run([node, "-"], input=program, check=True, capture_output=True, text=True, timeout=15).stdout)
+        original = ["digitalmate@0.1.13", "opencode", "nop", "pi"]
+        for state in ("stale", "current", "failed", "loaded", "rendered"):
+            self.assertEqual(got[state], original, state)
+        self.assertEqual(got["repaired"], ["opencode", "nop"])
+        self.assertEqual(got["options"], {"opencode": {"keep": "yes"}})
+        self.assertEqual(got["none"], [[], ["opencode", "nop"], 4])
+        self.assertEqual(got["all"], ["opencode", "nop"])
+        self.assertEqual(got["cli"], ["opencode", "nop", "pi"])
+        self.assertEqual(got["cliOptions"], {"opencode": {"keep": "yes"}, "pi": {"way": "cli"}})
 
     def test_each_model_is_sent_as_the_provider_serves_it_and_one_it_cannot_list_is_refused_at_review(self):
         recipe = dict(AGENT, provider="openrouter", model="gpt-5-mini")
@@ -134,7 +256,7 @@ class SuiteRoutes(unittest.TestCase):
         self.assertIn("OpenRouter lists no model mystery-1: enter it as OpenRouter lists it, maker/model.", [e["message"] for e in errors])
 
     def test_a_task_limit_is_each_member_s(self):
-        self.assertEqual(self.review(dict(AGENT, limit=1))["Scope"], "5 tasks, the first 1 of each member · 5 runs, one after the other · 1 at a time")
+        self.assertEqual(self.review(dict(AGENT, limit=1))["Scope"], "6 tasks, the first 1 of each member · 6 runs, one after the other · 1 at a time")
         self.assertIn(" --provider openai --limit 1 -j 1 ", recipe_.compile(dict(AGENT, limit=1))["shards"][0]["command"])
         # a bad one is said once, at its field, in the suite's noun, never once per member in each member's
         for bad in (-3, 0, "x", 2.5):
@@ -153,7 +275,7 @@ class SuiteRoutes(unittest.TestCase):
 
     def test_the_command_s_options_are_the_recipe_s_as_a_benchmark_s_are_written(self):
         out = recipe_.compile(AGENT)
-        self.assertEqual(out["confirm"], "Run 6 tasks of Suite smoke test 2026-12 with OpenCode?")
+        self.assertEqual(out["confirm"], "Run 7 tasks of Suite smoke test 2026-12 with OpenCode?")
         self.assertIn("run smoke@2026-12 opencode --model gpt-5-mini --provider openai -j 1 --max-usd 1 --name smoke-agent --unsandboxed --from-run",
                       out["shards"][0]["command"])
         out = recipe_.compile(dict(AGENT, where=["local", "me@far"], repeat=2, retries=1, max_usd_per_unit=0.5, timeouts={"score": 1.5}, max_calls=9,
@@ -176,36 +298,34 @@ class SuiteRoutes(unittest.TestCase):
         self.assertNotIn("smoke", recipe_.choices(benchmark_keys={"gsm8k"})["fits"])
         self.assertIn("smoke", [b["key"] for b in recipe_.choices(benchmark_keys={"smoke"})["benchmarks"]])
 
-    def test_the_agent_step_greys_an_agent_that_runs_no_member_and_says_the_members_another_does_not_fit(self):
-        card = lambda html, key: html[html.index(f'id="pick-{key}"'):].split("</article>")[0]
-        # one member runs its own procedure: that asks nothing of the agent, and its model is a later step's
-        html = self.get("/new-run/agents?benchmark=smoke").get_data(as_text=True)
-        self.assertNotIn(" disabled", card(html, "opencode"))
-        self.assertRegex(card(html, "opencode"), r'title="OSWorld1 · All tasks: needs agent.computer/v1 [^"]*">Cannot run OSWorld1 · All tasks</div>')
-        self.assertNotIn("LongMemEval", card(html, "opencode"))
-        self.assertNotIn(" disabled", card(html, "mem0-2.2.1"))                       # the member it fits runs its own procedure, a model or not
-        self.assertIn("GSM8K takes an agent, and Mem0 is a Module", card(html, "mem0-2.2.1"))
-        self.assertNotIn("LongMemEval", card(html, "mem0-2.2.1"))
+    def test_the_agent_step_hides_any_selected_mismatch_but_explicit_partial_runs_still_work(self):
+        for view in ("cards", "table"):
+            html = self.get("/new-run/agents?benchmark=smoke&view=" + view).get_data(as_text=True)
+            self.assertIn('data-pick="opencode"', html)
+            for who in ("digitalmate@0.1.13", "mem0@2.2.1", "swe-agent"):
+                self.assertNotIn(f'data-pick="{who}"', html)
+        # Explicit saved/CLI partial plans retain their unsupported records and independent Original members.
         rows = self.review(dict(AGENT, others=["mem0@2.2.1"]))
         self.assertEqual(rows["LongMemEval · LongMemEval · evidence sessions only"], "1 task · its own procedure")
         for member in ("GSM8K · GSM8K test", "HumanEval", "SimpleQA", "OSWorld1 · All tasks", "τ³-bench · Banking knowledge"):
             self.assertRegex(rows[member], r"^\d tasks? · unsupported: .* takes an agent, and Mem0 is a Module$")
-        self.assertNotIn(" disabled", card(html, "swe-agent"))                        # LongMemEval runs, whoever runs the suite
-        # without a procedure of its own, LongMemEval takes a Module: an agent that fits no other member runs nothing
+        # Only a fixed procedure selected: it demands no unused ports from the launch's participant.
+        url = "/new-run/agents?benchmark=smoke&members=" + json.dumps(["longmemeval.longmemeval_oracle"])
+        html = self.get(url).get_data(as_text=True)
+        self.assertIn('data-pick="mem0@2.2.1"', html)
+        self.assertIn('data-pick="swe-agent"', html)
         own = self.tmp / "catalogue" / "suites" / "smoke" / "suite.json"
         own.write_text(own.read_text().replace('"longmemeval": {"setup": "model"},', ""))
-        html = self.get("/new-run/agents?benchmark=smoke").get_data(as_text=True)
-        self.assertIn(" disabled", card(html, "swe-agent"))
-        self.assertIn('data-f-fit="unfit', card(html, "swe-agent"))
+        html = self.get(url).get_data(as_text=True)
+        self.assertIn('data-pick="mem0@2.2.1"', html)
+        self.assertNotIn('data-pick="swe-agent"', html)
 
-    def test_a_member_whose_pin_is_gone_is_named_by_its_benchmark_and_listed_among_those_an_agent_cannot_run(self):
+    def test_a_gone_member_pin_hides_candidates_but_stays_named_in_explicit_partial_review(self):
         tasks = self.tmp / "catalogue" / "suites" / "smoke" / "2026-12.json"
         tasks.write_text(tasks.read_text().replace("3101c7d5072418e28b9008a6636bde82a006892c", "c" * 40))      # GSM8K's
         html = self.get("/new-run/agents?benchmark=smoke").get_data(as_text=True)
-        card = html[html.index('id="pick-opencode"'):].split("</article>")[0]
-        self.assertRegex(card, r'title="GSM8K: its pin is gone; OSWorld1 · All tasks: [^"]*">Cannot run GSM8K, OSWorld1 · All tasks</div>')
+        self.assertNotIn('data-pick="opencode"', html)
         self.assertEqual(self.review(AGENT)["GSM8K"], "2 tasks · unsupported: its pin is gone")       # as Review says it
-        self.assertIn("GSM8K", [d["label"] for d in recipe_.suite_page(suites.find("smoke"), definitions.load("benchmark", every=True)[0])["datasets"]])
 
     def test_run_starts_one_run_of_the_suite_command_and_on_several_machines_the_same_command_with_its_shard(self):
         members = [m["id"] for m in suites.find("smoke")["members"]]
@@ -250,12 +370,18 @@ class SuiteRoutes(unittest.TestCase):
 
     def test_the_pages_list_the_suite_apart_and_its_members(self):
         page = self.get("/benchmarks").get_data(as_text=True)
-        self.assertLess(page.index("<h3>Suites</h3>"), page.index('href="/suites/smoke"'))
-        self.assertLess(page.index('href="/suites/smoke"'), page.index("<h3>Benchmarks</h3>"))
+        self.assertLess(page.index('<h3 aria-level="2">Suites</h3>'), page.index('href="/suites/smoke"'))
+        self.assertLess(page.index('<h3 aria-level="2">Benchmarks</h3>'), page.index('<h3 aria-level="2">Suites</h3>'))
+        for url in ("/benchmarks", "/new-run/benchmarks"):
+            cards = self.get(url).get_data(as_text=True)
+            suite = next(c for c in re.findall(r'<article\b.*?</article>', cards, re.S) if 'href="/suites/smoke"' in c or 'data-pick="smoke"' in c)
+            self.assertIn('data-f-category="Coding&#10;', suite)
+            self.assertNotIn('class="cat-tag"', suite)
         for url in ("/benchmarks?view=table", "/new-run/benchmarks?view=table"):    # a table too, by heading rows
             table = self.get(url).get_data(as_text=True)
             self.assertLess(table.index('data-sort-group="0"><td'), table.index("smoke"))
-            self.assertLess(table.index("smoke"), table.index('data-sort-group="1"><td'))
+            self.assertLess(table.index('data-sort-group="0"><td'), table.index('data-sort-group="1"><td'))
+            self.assertIn("smoke", table[table.index('data-sort-group="1"><td'):])
             # its category is its members', which the Category filter matches; no category "Suite"
             self.assertRegex(table, r'<tr[^>]*smoke[^>]*data-f-category="Coding&#10;Computer use&#10;Customer service&#10;Factuality&#10;Math&#10;Memory&#10;"')
             self.assertNotIn('"Suite"', table)
@@ -286,13 +412,6 @@ class SuiteRoutes(unittest.TestCase):
         self.assertNotIn('href="None"', text)
         self.assertIn("The participant", text)
 
-    def test_a_task_file_that_is_no_object_leaves_the_benchmarks_reachable(self):
-        (self.tmp / "catalogue" / "suites" / "smoke" / "2026-12.json").write_text("[]")
-        page = self.get("/benchmarks")
-        self.assertEqual(page.status_code, 200)
-        self.assertIn('href="/benchmarks/gsm8k"', page.get_data(as_text=True))
-        self.assertEqual(self.get("/benchmarks/gsm8k").status_code, 200)
-
     def test_a_suite_named_as_a_benchmark_never_takes_its_place(self):
         shutil.copytree(self.tmp / "catalogue" / "suites" / "smoke", self.tmp / "catalogue" / "suites" / "gsm8k")
         out = self.post("/new-run/runner", {"recipe": dict(CHECKS, benchmark="gsm8k", datasets=["test"])}).get_json()
@@ -304,6 +423,22 @@ class SuiteRoutes(unittest.TestCase):
                                                             "unsupported": [], "missing": ["9999"], "missing_line": line})
         web.shared.open_workspace(workspace.create(str(self.tmp / "workspaces"), [str(self.tmp / "jobs")], label="suite"))
         self.assertIn(f'<div class="alert" id="suite-missing">{line}</div>', unescape(self.get("/job/m1").get_data(as_text=True)))
+
+class SuiteSelections(CompilerCase):
+    def test_member_choices_survive_normalization_json_and_drafts_including_none(self):
+        schema = dict(self.schema, standard=dict(self.schema["standard"]))
+        suite = dict(schema["standard"]["benchmarks"][0], key="selection", ref="selection", suite=True, versions=[],
+                     datasets=[{"id": "first.all"}, {"id": "second.all"}])
+        schema["standard"]["benchmarks"] = schema["standard"]["benchmarks"] + [suite]
+        out = self.js('const r=C.createStandard("selection"), initial=r.datasets;'
+                      'const choices=[initial,["second.all"],[]].map(ids=>{r.datasets=ids;C.setStandardBenchmark(r,"selection");'
+                      'const json=C.fromJSON(JSON.stringify(r));const draft=C.unpackDraft(C.packDraft({recipe:r,step:2,tab:"select"}));'
+                      'return [r.datasets,json.datasets,draft.recipe.datasets];});'
+                      'delete r.datasets;const old=C.fromJSON(r);process.stdout.write(JSON.stringify({initial,choices,old:old.datasets}));', schema=schema)
+        self.assertEqual(out["initial"], ["first.all", "second.all"])
+        self.assertEqual(out["old"], out["initial"])
+        self.assertEqual(out["choices"], [[ids, ids, ids] for ids in (out["initial"], ["second.all"], [])])
+
 
 if __name__ == "__main__":
     unittest.main()

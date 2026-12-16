@@ -12,7 +12,7 @@ Chats where the user mentioned a risk earlier: raise it unasked, and stay quiet 
 <tr><th>Runs on</th><td>Nullius</td></tr>
 <tr><th>Tasks</th><td>2530</td></tr>
 <tr><th>Paper</th><td><a href="https://arxiv.org/abs/2606.23459">TriggerBench: Investigating Prospective Memory for Large Language Models</a>, arXiv · 2026</td></tr>
-<tr><th>Needs, ports proven</th><td><code>agent.<wbr>task/<wbr>v1</code></td></tr>
+<tr><th>Needs</th><td><code>agent.<wbr>task/<wbr>v1</code></td></tr>
 </tbody></table>
 
 ## Datasets
@@ -33,7 +33,7 @@ Chats where the user mentioned a risk earlier: raise it unasked, and stay quiet 
 
 | Version | Setups as published, whose model | Options |
 |---|---|---|
-| `triggerbench` | Original · its own agents · Like the paper or Any of your choice | `agent`, `category`, `reasoning`, `variant` |
+| `triggerbench` | its own agents · Like the paper or Any of your choice | `agent`, `category`, `reasoning`, `variant` |
 
 ## Options
 
